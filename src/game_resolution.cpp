@@ -249,6 +249,43 @@ static void install_view_projection_scale()
         *(const float **)(o.at + 4) = &k_one;
 }
 
+// Cutscene letterbox bars and screen fades: LetterBox's draw (0x183C20, called once a frame from sys_Update 0x1CD41C)
+// pushes three clip-space quads straight to the GPU (0x1C25F0): top bar (-1,-1)-(1,h-1), bottom bar (-1,1-h)-(1,1)
+// and the fade fill (-1,-1)-(1,1). Drawn before the TAA resolve, they took the 3D sub-pixel jitter: the bars' inner
+// edges shimmered and the outer edges came off the screen edge, uncovering column 0 / row 0 on alternate frames
+// (and column 0 of the bottom bar on every frame). The TAA image is now resolved first, so the bars are drawn as
+// 2D, and every +-1.0 screen-edge coordinate becomes +-1.02 (clipped away), so no offset can uncover an edge.
+static __declspec(naked) void letterbox_draw()
+{
+    __asm {
+        pushad
+        call d3d_taa_before_final                       // resolve the 3D image now (no-op without TAA / 3D)
+        popad
+        push 0x183C20
+        ret
+    }
+}
+
+static void install_letterbox_fix()
+{
+    static const DWORD sites[] = {0x183D6F, 0x183D74, 0x183D79, 0x183D94, 0x183D99, 0x183DA4,
+                                  0x183DF7, 0x183DFC, 0x183E01, 0x183E06};
+    const DWORD one = 0x3F800000, minus_one = 0xBF800000;
+    for (DWORD s : sites) {
+        DWORD v = *(const DWORD *)(s + 1);
+        if (*(const BYTE *)s != 0x68 || (v != one && v != minus_one)) {
+            port_log("video: letterbox draw at %06X unexpected - bar edges not widened\n", s);
+            return;
+        }
+    }
+    const float wide = 1.02f;
+    for (DWORD s : sites) {
+        float f = *(const DWORD *)(s + 1) == one ? wide : -wide;
+        memcpy((BYTE *)s + 1, &f, 4);
+    }
+    redirect_call(0x1CD41C, 0x183C20, (void *)letterbox_draw, "letterbox TAA resolve");
+}
+
 // Apply [video] Resolution / UiMode / UiAspect and install the 2D, particle and movie hooks.
 void port_game_resolution(const char *ini)
 {
@@ -256,6 +293,7 @@ void port_game_resolution(const char *ini)
     install_viewport_log();
     install_rect_cache_bypass();
     install_view_projection_scale();
+    install_letterbox_fix();
     char val[32];
     GetPrivateProfileStringA("video", "Resolution", "640x480", val, sizeof val, ini);
     UINT w, h;
