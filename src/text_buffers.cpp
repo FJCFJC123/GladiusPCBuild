@@ -23,8 +23,15 @@ static char g_line[FMT_SIZE];                            // the two re-done func
 static const DWORD k_old_fmt = 0x3ACCC8, k_old_area = 0x4B32A0, k_vsprintf = 0x274219;
 static char **const g_cursor = (char **)0x380008;        // next free byte of the text area
 
+// fmt can be NULL: the battle inspect panel (0x8B340) draws an enemy team's school name from enemyschools.tok
+// (0xADD40), NULL when a mod's league fields a school that file lacks (Rags Mod, Lily's House o' Bandits at
+// Stadium Dreas). The CRT treats a NULL format as an invalid parameter (process end); draw nothing instead.
 static int fmt_into(char *buf, const char *fmt, va_list va)
 {
+    if (!fmt) {
+        buf[0] = 0;
+        return 0;
+    }
     int n = _vsnprintf(buf, FMT_SIZE - 1, fmt, va);
     if (n < 0 || n > FMT_SIZE - 1) n = FMT_SIZE - 1;
     buf[n] = 0;
