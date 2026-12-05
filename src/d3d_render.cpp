@@ -359,6 +359,17 @@ static void apply_state(bool pretransformed)
     rd.DepthClipEnable = TRUE;
     if (g_nv[NV_POLY_OFFSET_FILL_ENABLE / 4]) {
         float bias = *(float *)&g_nv[NV_POLY_OFFSET_BIAS / 4], scale = *(float *)&g_nv[NV_POLY_OFFSET_SCALE / 4];
+#if !PORT_RELEASE
+        static int logged;                              // [diagnostic] distinct polygon offsets in use (first 8)
+        static float seen[8][2];
+        bool known = false;
+        for (int i = 0; i < logged; i++)
+            known |= seen[i][0] == bias && seen[i][1] == scale;
+        if (!known && logged < 8) {
+            seen[logged][0] = bias, seen[logged][1] = scale, logged++;
+            port_log("d3d: polygon offset in use: bias %g, slope scale %g\n", bias, scale);
+        }
+#endif
         rd.DepthBias = (INT)bias;
         rd.SlopeScaledDepthBias = scale;
     }
@@ -1151,6 +1162,13 @@ void __stdcall d3d_D3DDevice_SetRenderState_ZEnable(DWORD v)
     D3DLock lock;
     d3d_drain();
     d3d_trace("SetRenderState_ZEnable(%u)", v);
+#if !PORT_RELEASE
+    static unsigned seen;                               // [diagnostic] each ZEnable value once (2 = D3DZB_USEW, W-buffer)
+    if (v < 32 && !(seen & 1u << v)) {
+        seen |= 1u << v;
+        port_log("d3d: ZEnable(%u) first used%s\n", v, v == 2 ? " - W-buffer requested (port draws a Z-buffer)" : "");
+    }
+#endif
     g_nv[NV_DEPTH_TEST_ENABLE / 4] = v != 0;
 }
 

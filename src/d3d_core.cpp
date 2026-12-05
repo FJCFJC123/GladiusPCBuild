@@ -962,7 +962,7 @@ static void fps_cap_present()
 }
 
 // [debug] Screenshot=N[,M...]: save the back buffer of those frames as build\shot_<frame>.bmp; tN = N ms on the
-// test clock (shot_t<N>.bmp)
+// test clock (shot_t<N>.bmp), tNxK = K consecutive frames from there (shot_t<N>_<k>.bmp)
 static char g_shot_path[MAX_PATH];             // port_screenshot(): one pending shot by full path
 
 void port_screenshot(const char *path)
@@ -972,9 +972,9 @@ void port_screenshot(const char *path)
 
 static void screenshot_if_requested()
 {
-    static DWORD frames[32];
+    static DWORD frames[32], burst[32], burst_first[32];
     static bool timed[32];                              // tN: fires once at the first frame at or past N ms
-    static int nframes = -1;
+    static int nframes = -1;                            // tNxK: K consecutive frames from there (shot_tN_<frame>)
     if (nframes < 0) {
         nframes = 0;
         char ini[MAX_PATH], val[512];
@@ -983,19 +983,26 @@ static void screenshot_if_requested()
         GetPrivateProfileStringA("debug", "Screenshot", "", val, sizeof val, ini);
         for (char *t = strtok(val, ", "); t && nframes < 32; t = strtok(nullptr, ", ")) {
             timed[nframes] = t[0] == 't' || t[0] == 'T';
-            frames[nframes] = strtoul(t + (timed[nframes] ? 1 : 0), nullptr, 10);
+            char *end;
+            frames[nframes] = strtoul(t + (timed[nframes] ? 1 : 0), &end, 10);
+            burst[nframes] = timed[nframes] && (*end == 'x' || *end == 'X') ? strtoul(end + 1, nullptr, 10) : 1;
+            burst_first[nframes] = 0;
             nframes++;
         }
     }
     bool want = g_shot_path[0] != 0;
-    DWORD shot_ms = ~0u;
+    DWORD shot_ms = ~0u, shot_burst = 0;
     for (int i = 0; i < nframes; i++) {
         if (!timed[i]) {
             want |= frames[i] == g_d3d.frame;
         } else if (frames[i] != ~0u && port_test_ms() >= frames[i]) {
+            if (!burst_first[i])
+                burst_first[i] = g_d3d.frame;
             want = true;
             shot_ms = frames[i];
-            frames[i] = ~0u;                            // taken
+            shot_burst = burst[i] > 1 ? g_d3d.frame - burst_first[i] + 1 : 0;
+            if (g_d3d.frame - burst_first[i] + 1 >= burst[i])
+                frames[i] = ~0u;                        // taken
         }
     }
     if (!want)
@@ -1047,7 +1054,9 @@ static void screenshot_if_requested()
     if (SUCCEEDED(g_d3d.ctx->Map(staging, 0, D3D11_MAP_READ, 0, &m))) {
         char path[MAX_PATH];
         GetModuleFileNameA(nullptr, path, MAX_PATH);
-        if (shot_ms != ~0u)
+        if (shot_ms != ~0u && shot_burst)
+            _snprintf(strrchr(path, 0x5C) + 1, 64, "shot_t%u_%03u.bmp", shot_ms, shot_burst);
+        else if (shot_ms != ~0u)
             _snprintf(strrchr(path, 0x5C) + 1, 64, "shot_t%u.bmp", shot_ms);
         else
             _snprintf(strrchr(path, 0x5C) + 1, 64, "shot_%u.bmp", g_d3d.frame);
@@ -1110,6 +1119,19 @@ void d3d_present()
     screenshot_if_requested();
     void port_dog_frame();                              // dog_fixes.cpp: 60 Hz script tick, new frame
     port_dog_frame();
+#if !PORT_RELEASE
+    {   // [debug] SoftParticlesFlip=1: soft particles on for frames with an odd number (A/B pairs in a screenshot burst)
+        static int flip = -1;
+        if (flip < 0) {
+            char ini[MAX_PATH];
+            GetModuleFileNameA(nullptr, ini, MAX_PATH);
+            strcpy(strrchr(ini, 0x5C) + 1, port_ini_name());
+            flip = GetPrivateProfileIntA("debug", "SoftParticlesFlip", 0, ini);
+        }
+        if (flip)
+            g_d3d.soft_particles = ((g_d3d.frame + 1) & 1) != 0;   // the next frame's setting
+    }
+#endif
     prof_frame_close_gpu();                             // before Present: its commands go out with this frame
     {
         ProfScope ps(PZ_PRESENT);
