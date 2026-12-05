@@ -1333,7 +1333,7 @@ extern "C" __declspec(dllexport) void __stdcall port_start(const PortInfo *info)
     port_reboot_init();                                 // soft reboot -> seamless relaunch
     port_options_video_init();                          // Options screen: Video page
     port_menu_quit_init();                              // main menu: Quit Game
-    port_dog_fixes_init(ini);                           // script VM: int * gb.mTimeDelta at high frame rates
+    port_dog_fixes_init(ini);                           // scripts step at 60 Hz at any display refresh
     port_cri_fixes_init();                              // movie audio server: slots serviced under the CRI lock
     port_text_buffers_init();                           // 16 KB format buffer, 64 KB frame text area
     port_mods_init();                                   // loose data\ files win over gladius.bec

@@ -32,6 +32,7 @@ void port_thread_yield_point();     // release threads this thread created (Xbox
 void port_thread_timer_tick();      // release any pending thread older than 50 ms
 void port_pin_game_thread(HANDLE thread);   // all game threads on one core (port_main.cpp)
 const char *port_ini_name();                // "gladiusport.ini", or gladiusport_padN.ini for -gnpad=N when present
+DWORD port_test_ms();                       // ms since the first presented frame (d3d_core.cpp; timed test input)
 bool port_is_editor();                      // started as gladius_editor.exe (level editor mode, port_main.cpp)
 void port_set_single_core(bool on);         // Options > Video "CPU Cores": re-pin / unpin the running game threads
 void port_register_game_thread(HANDLE thread, const void *start);   // CPU time stats ([debug] Profile)

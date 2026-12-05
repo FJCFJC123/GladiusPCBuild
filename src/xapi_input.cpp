@@ -159,9 +159,11 @@ static DWORD gamepad_mask()
 
 static bool key(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
 
-// [debug] Press=600:START,1400:A,P2B,... holds a button for 6 frames from that frame (testing aid, dev builds)
+// [debug] Press=600:START,1400:A,P2B,... holds a button for 6 frames from that frame (testing aid, dev builds);
+// t1500:A = at 1500 ms on the test clock (port_test_ms), held 100 ms - the same script works at any frame rate
 struct InjectedPress {
-    DWORD frame;
+    DWORD frame;                                       // frame, or ms when timed
+    bool timed;
     int digital, analog;                               // XB_* digital mask or analog index (-1 = none)
     DWORD port;                                        // "P2A" = port 2 (default port 1)
 };
@@ -192,9 +194,10 @@ static void load_presses()
             port = btn[1] - '1';
             btn += 2;
         }
+        bool timed = t[0] == 't' || t[0] == 'T';
         for (auto &n : names)
             if (!_stricmp(btn, n.name)) {
-                g_presses[g_npresses++] = {strtoul(t, nullptr, 10), n.digital, n.analog, port};
+                g_presses[g_npresses++] = {strtoul(t + (timed ? 1 : 0), nullptr, 10), timed, n.digital, n.analog, port};
                 g_press_ports |= 1u << port;
             }
     }
@@ -228,12 +231,17 @@ static void read_port(DWORD port, XGamepad *g)
     memset(g, 0, sizeof *g);
     if (g_npresses < 0)
         load_presses();
-    for (int i = 0; i < g_npresses; i++)
-        if (g_presses[i].port == port && g_d3d.frame >= g_presses[i].frame && g_d3d.frame < g_presses[i].frame + 6) {
-                g->wButtons |= g_presses[i].digital;
-                if (g_presses[i].analog >= 0)
-                    g->bAnalogButtons[g_presses[i].analog] = 255;
-            }
+    DWORD ms = g_npresses ? port_test_ms() : 0;
+    for (int i = 0; i < g_npresses; i++) {
+        const InjectedPress &ip = g_presses[i];
+        bool down = ip.timed ? ms && ms >= ip.frame && ms < ip.frame + 100
+                             : g_d3d.frame >= ip.frame && g_d3d.frame < ip.frame + 6;
+        if (ip.port == port && down) {
+            g->wButtons |= ip.digital;
+            if (ip.analog >= 0)
+                g->bAnalogButtons[ip.analog] = 255;
+        }
+    }
     scan_pads();
     WinState s;
     if (get_pad(port, &s)) {

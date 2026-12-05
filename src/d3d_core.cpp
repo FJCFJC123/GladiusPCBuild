@@ -906,7 +906,63 @@ static void final_pass_draw()
     ctx->PSSetShaderResources(0, 3, none);
 }
 
-// [debug] Screenshot=N[,M...]: save the back buffer of those frames as build\shot_<frame>.bmp
+// Test clock: milliseconds since the first presented frame (timed presses / screenshots, frame rate independent)
+static LARGE_INTEGER g_test_t0;
+
+DWORD port_test_ms()
+{
+    if (!g_test_t0.QuadPart)
+        return 0;
+    LARGE_INTEGER now, f;
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&f);
+    return (DWORD)((now.QuadPart - g_test_t0.QuadPart) * 1000 / f.QuadPart);
+}
+
+// [debug] FpsCap=N (dev builds): present without vsync and hold each frame to 1/N s, so the game runs at a real N fps
+// on any monitor (frame times keep their natural jitter). Tests high-refresh behaviour on a 60 Hz screen.
+static void fps_cap_present()
+{
+    static int cap = -1;
+    static LARGE_INTEGER f, next;
+    if (cap < 0) {
+        cap = 0;
+#if !PORT_RELEASE
+        char ini[MAX_PATH];
+        GetModuleFileNameA(nullptr, ini, MAX_PATH);
+        strcpy(strrchr(ini, 0x5C) + 1, port_ini_name());
+        cap = GetPrivateProfileIntA("debug", "FpsCap", 0, ini);
+        if (cap > 0) {                                  // 1 ms timer resolution: port_main.cpp startup
+            QueryPerformanceFrequency(&f);
+            port_log("video: FpsCap %d - no vsync, frames held to 1/%d s\n", cap, cap);
+        }
+#endif
+    }
+    if (cap <= 0) {
+        g_d3d.swap->Present(1, 0);
+        return;
+    }
+    g_d3d.swap->Present(0, 0);
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    LONGLONG period = f.QuadPart / cap;
+    if (!next.QuadPart || now.QuadPart - next.QuadPart > period)   // first frame / fell behind: no catch-up burst
+        next.QuadPart = now.QuadPart;
+    next.QuadPart += period;
+    for (;;) {
+        QueryPerformanceCounter(&now);
+        LONGLONG left = next.QuadPart - now.QuadPart;
+        if (left <= 0)
+            break;
+        if (left > f.QuadPart / 500)                                // > 2 ms: sleep, then spin the rest
+            Sleep(1);
+        else
+            YieldProcessor();
+    }
+}
+
+// [debug] Screenshot=N[,M...]: save the back buffer of those frames as build\shot_<frame>.bmp; tN = N ms on the
+// test clock (shot_t<N>.bmp)
 static char g_shot_path[MAX_PATH];             // port_screenshot(): one pending shot by full path
 
 void port_screenshot(const char *path)
@@ -916,20 +972,32 @@ void port_screenshot(const char *path)
 
 static void screenshot_if_requested()
 {
-    static DWORD frames[16];
+    static DWORD frames[32];
+    static bool timed[32];                              // tN: fires once at the first frame at or past N ms
     static int nframes = -1;
     if (nframes < 0) {
         nframes = 0;
-        char ini[MAX_PATH], val[128];
+        char ini[MAX_PATH], val[512];
         GetModuleFileNameA(nullptr, ini, MAX_PATH);
         strcpy(strrchr(ini, 0x5C) + 1, port_ini_name());
         GetPrivateProfileStringA("debug", "Screenshot", "", val, sizeof val, ini);
-        for (char *t = strtok(val, ", "); t && nframes < 16; t = strtok(nullptr, ", "))
-            frames[nframes++] = strtoul(t, nullptr, 10);
+        for (char *t = strtok(val, ", "); t && nframes < 32; t = strtok(nullptr, ", ")) {
+            timed[nframes] = t[0] == 't' || t[0] == 'T';
+            frames[nframes] = strtoul(t + (timed[nframes] ? 1 : 0), nullptr, 10);
+            nframes++;
+        }
     }
     bool want = g_shot_path[0] != 0;
-    for (int i = 0; i < nframes; i++)
-        want |= frames[i] == g_d3d.frame;
+    DWORD shot_ms = ~0u;
+    for (int i = 0; i < nframes; i++) {
+        if (!timed[i]) {
+            want |= frames[i] == g_d3d.frame;
+        } else if (frames[i] != ~0u && port_test_ms() >= frames[i]) {
+            want = true;
+            shot_ms = frames[i];
+            frames[i] = ~0u;                            // taken
+        }
+    }
     if (!want)
         return;
     if (g_d3d.gbuf_tex) {                               // G-buffer depth percentiles (game units) with each shot
@@ -979,7 +1047,10 @@ static void screenshot_if_requested()
     if (SUCCEEDED(g_d3d.ctx->Map(staging, 0, D3D11_MAP_READ, 0, &m))) {
         char path[MAX_PATH];
         GetModuleFileNameA(nullptr, path, MAX_PATH);
-        _snprintf(strrchr(path, 0x5C) + 1, 64, "shot_%u.bmp", g_d3d.frame);
+        if (shot_ms != ~0u)
+            _snprintf(strrchr(path, 0x5C) + 1, 64, "shot_t%u.bmp", shot_ms);
+        else
+            _snprintf(strrchr(path, 0x5C) + 1, 64, "shot_%u.bmp", g_d3d.frame);
         if (g_shot_path[0]) { strcpy(path, g_shot_path); g_shot_path[0] = 0; }
         FILE *f = fopen(path, "wb");
         if (f) {
@@ -1037,13 +1108,15 @@ void d3d_present()
         overlay_draw();
     }
     screenshot_if_requested();
-    void port_dog_frame();                              // dog_fixes.cpp: the debug script-delta override
+    void port_dog_frame();                              // dog_fixes.cpp: 60 Hz script tick, new frame
     port_dog_frame();
     prof_frame_close_gpu();                             // before Present: its commands go out with this frame
     {
         ProfScope ps(PZ_PRESENT);
-        g_d3d.swap->Present(1, 0);
+        fps_cap_present();
     }
+    if (!g_test_t0.QuadPart)
+        QueryPerformanceCounter(&g_test_t0);
     static bool handoff_posted;
     if (g_handoff_ev && !handoff_posted) {
         handoff_posted = true;
