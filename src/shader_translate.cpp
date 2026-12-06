@@ -534,6 +534,20 @@ std::string translate_vs(const std::string &src, const DWORD formats[16], std::v
     h << "    o.mc = float4(o.pos.xyw, mvinfo.x); o.mp = float4(mpos.xyw, 0);   // before the jitter\n";
     h << "    o.pos.xy += rt_size.zw * o.pos.w;   // TAA sub-pixel jitter (0 when off / after the 3D resolve)\n";
     h << "    o.d0 = saturate(oD0); o.d1 = saturate(oD1); o.t0 = oT0; o.t1 = oT1; o.t2 = oT2; o.t3 = oT3; o.fog = oFog;\n";
+    // The engine's fog line is dp4 oFog, -v0, c[worldview+2]: the input position's view depth. Skinned characters feed
+    // it the unskinned bind pose and their worldview constant is only the camera, so the "distance" is where the world
+    // origin sits - every character fogged alike, by camera angle (Valens / Ludo / the channelers in 18v). Fog from the
+    // vertex's real depth instead (clip w = view depth) for every program with that line.
+    bool depth_fog = false;
+    for (auto &line : lines) {
+        std::string l;
+        for (char ch : line)
+            if (ch != ' ' && ch != '\t')
+                l += ch;
+        depth_fog |= l == "dp4oFog,-v0,c[76+2]";
+    }
+    if (depth_fog)
+        h << "    o.fog = o.pos.w;   // fog from the drawn vertex's view depth\n";
     if (lit && lit->ok)                                // lighting normal (length kept: interpolation shortens it)
         h << "    o.ln = float4(" << lit->normal << ".xyz, length(" << lit->normal << ".xyz)); o.lc = "
           << (lit->color0 ? lit->color : std::string("float4(1, 1, 1, 1)")) << ";\n";
@@ -718,7 +732,10 @@ float fog_factor(float d)
     int m = (int)fog_params.x;
     // no abs(): the Xbox D3D (0x2B95F0) programs NV2A LINEAR 0x2601 / EXP 0x800 / EXP2 0x801, never the _ABS modes, so a
     // negative fog coordinate means no fog (cinematic rigs, e.g. Valens / Ludo in 18v: oFog about -29 -> washed out)
-    if (m == 4) return saturate((fog_params.z - d) / max(fog_params.z - fog_params.y, 0.0001));   // linear
+    // linear: the Xbox D3D sends NV2A bias 1 + end / (end - start), scale -1 / (end - start) (0x2B9661) and the hardware
+    // uses them as they are (xemu matches: world map at 120 of 1..300 shows no fog) - fog begins at "end", full at about
+    // 2 x end. The textbook (end - d) / (end - start) fogged everything ~40% too much.
+    if (m == 4) return saturate(1 + (fog_params.z - d) / max(fog_params.z - fog_params.y, 0.0001));
     if (m == 2) return saturate(exp(-d * fog_params.w));                                          // exp
     if (m == 3) { float e = d * fog_params.w; return saturate(exp(-e * e)); }                      // exp2
     if (m == 1) return saturate(d);                                                                // vertex fog
