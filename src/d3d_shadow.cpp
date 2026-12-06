@@ -64,7 +64,7 @@ bool d3d_camera_this_frame(float P[16], float R[16])
 static void wvp_of(const float *vsc, float m[16]);
 static void mul4(const float a[16], const float b[16], float o[16]);
 static float g_sun_lum;
-static bool g_snap = true;                              // [video] ShadowGroundSnap: character shadows start at the visible ground
+static bool g_snap = true;                              // character shadows start at the visible ground (always; dev key = toggles)
 struct Snap { float o[3], t[3]; };                      // a character part's origin and its shadow shift (view space)
 static std::vector<Snap> g_snaps;                       // last apply's, for the next frame's lit draws
 static float g_prevL[16];                               // last frame's view -> light clip without P^-1
@@ -179,7 +179,6 @@ static bool init()
     g_distance = (float)atof(num);
     g_size = (UINT)GetPrivateProfileIntA("video", "ShadowMapSize", 4096, ini);
     g_use_cache = GetPrivateProfileIntA("video", "ShadowCache", 0, ini) != 0;
-    g_snap = GetPrivateProfileIntA("video", "ShadowGroundSnap", 1, ini) != 0;
     GetPrivateProfileStringA("video", "ShadowCullWiden", "2.0", num, sizeof num, ini);
     g_cull_widen = (float)atof(num);
     GetPrivateProfileStringA("video", "ShadowCullBack", "30", num, sizeof num, ini);
