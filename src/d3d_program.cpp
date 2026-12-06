@@ -1177,7 +1177,8 @@ static void draw_program(const BYTE *const streams[16], const UINT strides[16], 
                          (UINT)indices.size(), vsc[(76 + 96 + 2) * 4 + 3]);
             }
             d3d_shadow_record(vs->vs, layout, bufs, strd, offs, topo, indices, vsc,
-                              psc[9 * 4 + 0] > 0 ? srv[0] : nullptr, psc[9 * 4 + 1], ti ? ti->name : "", lit.ok,
+                              psc[9 * 4 + 0] > 0 ? srv[0] : nullptr, psc[9 * 4 + 1], ti ? ti->name : "",
+                              lit.ok ? ((lk.vs.formats[8] & 0xFF) != 0x02 && lk.vs.formats[8] ? 2 : 1) : 0,
                               static_ib, vsc_gen);
         }
     }

@@ -81,7 +81,8 @@ void d3d_shadow_install_cull();                         // wider engine culling 
 void d3d_shadow_record(ID3D11VertexShader *vs, ID3D11InputLayout *layout, ID3D11Buffer *const bufs[16],
                        const UINT strd[16], const UINT offs[16], D3D11_PRIMITIVE_TOPOLOGY topo,
                        const std::vector<UINT> &indices, const float *vsc, ID3D11ShaderResourceView *tex0, float aref,
-                       const char *name, bool dynamic, ID3D11Buffer *ib, DWORD consts_gen);   // ib: indices already on the GPU; dynamic: never cached (characters)
+                       const char *name, int dynamic, ID3D11Buffer *ib, DWORD consts_gen);   // ib: indices already on the GPU; dynamic: never cached (1 lit, 2 lit + skinned: characters)
+void d3d_shadow_snap_toggle();                          // [debug] character shadows snapped to the visible ground on / off
 void d3d_shadow_light(const float *vsc, int first, int nlights, int wv);
 void d3d_shadow_apply();
 void d3d_shadow_frame_end();

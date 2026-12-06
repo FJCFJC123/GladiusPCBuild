@@ -8,6 +8,8 @@
 #include <d3dcompiler.h>
 #include <d3d11_1.h>
 #include <math.h>
+#include <algorithm>
+#include <array>
 #include <map>
 #include <unordered_map>
 #include <string>
@@ -28,7 +30,7 @@ struct Cast {
     float aref;
     bool scene;                                         // drawn with the main scene camera (set in apply)
     const char *name;                                   // texture asset name (diagnostics; interned, d3d_program.cpp)
-    bool dynamic;                                       // lit (character / unit) draw: never cached
+    int dynamic;                                        // lit draw: never cached (1; 2 = skinned: a character)
 };
 static std::vector<Cast> g_casts;
 static std::vector<UINT> g_idx;
@@ -62,6 +64,10 @@ bool d3d_camera_this_frame(float P[16], float R[16])
 static void wvp_of(const float *vsc, float m[16]);
 static void mul4(const float a[16], const float b[16], float o[16]);
 static float g_sun_lum;
+static bool g_snap = true;                              // [video] ShadowGroundSnap: character shadows start at the visible ground
+struct Snap { float o[3], t[3]; };                      // a character part's origin and its shadow shift (view space)
+static std::vector<Snap> g_snaps;                       // last apply's, for the next frame's lit draws
+static float g_prevL[16];                               // last frame's view -> light clip without P^-1
 static DWORD g_sun_frame = 0xFFFFFFFF, g_done_frame = 0xFFFFFFFF;
 
 static ID3D11Texture2D *g_map;
@@ -173,6 +179,7 @@ static bool init()
     g_distance = (float)atof(num);
     g_size = (UINT)GetPrivateProfileIntA("video", "ShadowMapSize", 4096, ini);
     g_use_cache = GetPrivateProfileIntA("video", "ShadowCache", 0, ini) != 0;
+    g_snap = GetPrivateProfileIntA("video", "ShadowGroundSnap", 1, ini) != 0;
     GetPrivateProfileStringA("video", "ShadowCullWiden", "2.0", num, sizeof num, ini);
     g_cull_widen = (float)atof(num);
     GetPrivateProfileStringA("video", "ShadowCullBack", "30", num, sizeof num, ini);
@@ -238,9 +245,12 @@ static bool init()
     rd.FillMode = D3D11_FILL_SOLID;
     rd.CullMode = D3D11_CULL_NONE;
     rd.DepthClipEnable = FALSE;                         // casters behind the light box still cast
+    // caster bias kept small: the clamp is a fraction of the light box depth (hundreds of units on the world map), and
+    // character silhouettes are edge-on to the sun, so 2.0 x slope reached the old 0.01 clamp (~3-5 units) and lifted
+    // their shadows off the ground ("floating"). Acne is handled by the receiver bias in comp_ps.
     rd.DepthBias = 600;
-    rd.SlopeScaledDepthBias = 2.0f;
-    rd.DepthBiasClamp = 0.01f;
+    rd.SlopeScaledDepthBias = 1.0f;
+    rd.DepthBiasClamp = 0.0008f;
     dev->CreateRasterizerState(&rd, &g_rs_cast);
     rd.DepthBias = 0, rd.SlopeScaledDepthBias = 0, rd.DepthBiasClamp = 0, rd.DepthClipEnable = TRUE;
     dev->CreateRasterizerState(&rd, &g_rs_full);
@@ -381,12 +391,14 @@ void d3d_shadow_install_cull()
 
 void d3d_shadow_init() { init(); }
 bool d3d_shadows_on() { return init() && g_d3d.shadows; }
+static bool g_diag_once;
+void d3d_shadow_diag_next() { g_diag_once = true; }    // log the next shadowed frame's sun and casters (F12 capture)
 
 // ------------------------------------------------------------------------------------------------ recording
 void d3d_shadow_record(ID3D11VertexShader *vs, ID3D11InputLayout *layout, ID3D11Buffer *const bufs[16],
                        const UINT strd[16], const UINT offs[16], D3D11_PRIMITIVE_TOPOLOGY topo,
                        const std::vector<UINT> &indices, const float *vsc, ID3D11ShaderResourceView *tex0, float aref,
-                       const char *name, bool dynamic, ID3D11Buffer *ib, DWORD consts_gen)
+                       const char *name, int dynamic, ID3D11Buffer *ib, DWORD consts_gen)
 {
     if (!d3d_shadows_on() || g_done_frame == g_d3d.frame)
         return;
@@ -543,6 +555,23 @@ bool d3d_shadow_lookup(const float wvp[16], float S[16], ID3D11ShaderResourceVie
     if (!d3d_shadows_on() || !g_prev_valid || g_d3d.frame - g_prev_frame > 2 || !g_srv)
         return false;
     mul4(g_prevLP, wvp, S);
+    float Pi[16], ov[16];                               // a character moved down for the shadow pass: the same shift
+    if (!g_snaps.empty() && invert4(g_prevP, Pi)) {
+        mul4(Pi, wvp, ov);
+        const Snap *best = nullptr;
+        float bd = 1.0f;
+        for (const Snap &sn : g_snaps) {
+            float dx = sn.o[0] - ov[3], dy = sn.o[1] - ov[7], dz = sn.o[2] - ov[11], d = dx * dx + dy * dy + dz * dz;
+            if (d < bd)
+                bd = d, best = &sn;
+        }
+        if (best) {
+            for (int r = 0; r < 3; r++)
+                for (int c = 0; c < 4; c++)
+                    ov[r * 4 + c] += best->t[r] * ov[12 + c];
+            mul4(g_prevL, ov, S);
+        }
+    }
     *srv = g_srv, *cmp = g_cmp, *texel = 1.0f / g_size, *strength = g_strength;
     return true;
 }
@@ -661,6 +690,208 @@ static void dir_xform(const float m[16], const float v[3], float out[3])   // di
     if (l > 1e-9f)
         for (int k = 0; k < 3; k++)
             out[k] /= l;
+}
+
+// ------------------------------------------------------------------------------------------------ ground snap
+// Characters stand on the collision surface, which in places sits above the visible ground (the world map beach): their
+// shadow starts away from the feet (the game's blob shadow hid it). For the shadow pass each character is moved down to
+// the visible ground under it, taken from the G-buffer around its feet (positive depth = not a character) and read back
+// one frame late. Its own surfaces look the shadow map up with the same shift (d3d_shadow_lookup).
+enum { GBOX = 64, GMAX = 16 };                          // readback box per character (pixels), characters per frame
+struct GroundReq { float feet[3], sx, sy; int x0, y0, w, h; float P[16], Rinv[16]; };   // sx, sy: feet on screen
+static ID3D11Texture2D *g_gstage[2];
+static std::vector<GroundReq> g_greq[2];
+static int g_gcur;
+struct GroundHit { float x, y, z; DWORD frame; int n; float zmin, zmax, dnear; };   // visible ground under a character's feet
+static std::vector<GroundHit> g_ground;
+
+void d3d_shadow_snap_toggle()
+{
+    g_snap = !g_snap;
+    port_log("debug: shadow ground snap %s\n", g_snap ? "on" : "OFF");
+}
+
+static void ground_read()                               // the boxes copied last frame -> g_ground
+{
+    int b = g_gcur ^ 1;
+    if (!g_gstage[b] || g_greq[b].empty())
+        return;
+    D3D11_MAPPED_SUBRESOURCE m;
+    if (SUCCEEDED(g_d3d.ctx->Map(g_gstage[b], 0, D3D11_MAP_READ, 0, &m))) {
+        float W = (float)g_d3d.scene_width, H = (float)g_d3d.scene_height;
+        for (size_t i = 0; i < g_greq[b].size(); i++) {
+            const GroundReq &q = g_greq[b][i];
+            const float *P = q.P;
+            std::vector<std::pair<float, float>> smp;   // (screen distance^2 from the feet, ground z)
+            for (int y = 0; y < q.h; y++) {
+                const float *row = (const float *)((const BYTE *)m.pData + y * m.RowPitch) + i * GBOX;
+                for (int x = 0; x < q.w; x++) {
+                    float w = row[x];
+                    if (w <= 0 || w > 60000)            // characters (negative) and sky
+                        continue;
+                    float nx = (q.x0 + x + 0.5f) / W * 2 - 1, ny = 1 - (q.y0 + y + 0.5f) / H * 2, v[3], g[3];
+                    v[2] = (w - P[15]) / P[14];
+                    v[0] = (nx * w - P[2] * v[2] - P[3]) / P[0];
+                    v[1] = (ny * w - P[6] * v[2] - P[7]) / P[5];
+                    for (int k = 0; k < 3; k++)
+                        g[k] = q.Rinv[k * 4] * v[0] + q.Rinv[k * 4 + 1] * v[1] + q.Rinv[k * 4 + 2] * v[2] + q.Rinv[k * 4 + 3];
+                    float dx = g[0] - q.feet[0], dy = g[1] - q.feet[1];
+                    // within reach of the camera ray (a low camera meets the ground far behind the feet), not a wall
+                    // or a drop
+                    if (dx * dx + dy * dy > 625.0f || g[2] > q.feet[2] + 0.3f || g[2] < q.feet[2] - 4)
+                        continue;
+                    float ex = q.x0 + x - q.sx, ey = q.y0 + y - q.sy;
+                    smp.push_back({ex * ex + ey * ey, g[2]});
+                }
+            }
+            if (smp.size() < 4)
+                continue;
+            // the ground the feet show against on screen: the nearest samples (the highest within 1 unit picked the uphill
+            // side of a slope)
+            std::sort(smp.begin(), smp.end());
+            size_t nn = smp.size() < 12 ? smp.size() : 12;
+            float z = 0, zmin = 1e30f, zmax = -1e30f;
+            for (size_t j = 0; j < nn; j++)
+                z += smp[j].second / nn;
+            for (auto &e : smp)
+                zmin = e.second < zmin ? e.second : zmin, zmax = e.second > zmax ? e.second : zmax;
+            g_ground.push_back({q.feet[0], q.feet[1], z, g_d3d.frame - 1, (int)smp.size(), zmin, zmax, sqrtf(smp[0].first)});
+        }
+        g_d3d.ctx->Unmap(g_gstage[b], 0);
+    }
+    g_greq[b].clear();
+}
+
+static void ground_snap(std::vector<Replay> &items, const float P[16], const float R[16], const float Rinv[16], bool log)
+{
+    ground_read();
+    for (size_t i = 0; i < g_ground.size();)
+        if (g_d3d.frame - g_ground[i].frame > 5)
+            g_ground.erase(g_ground.begin() + i);
+        else
+            i++;
+    g_snaps.clear();
+    if (!g_snap || !g_d3d.gbuf_tex)
+        return;
+    struct Ch { float feet[3], lift; };
+    std::vector<Ch> ch;
+    std::vector<int> of(g_casts.size(), -1);
+    auto origin = [&](size_t k, float o[3]) {           // object origin, world
+        const float *ov = items[k].ov;
+        for (int r = 0; r < 3; r++)
+            o[r] = Rinv[r * 4] * ov[3] + Rinv[r * 4 + 1] * ov[7] + Rinv[r * 4 + 2] * ov[11] + Rinv[r * 4 + 3];
+    };
+    for (int pass = 2; pass >= 1; pass--)               // skinned draws make the characters (lowest origin = feet), then
+        for (size_t k = 0; k < g_casts.size(); k++) {   // weapons / shields join the one they are next to
+            if (g_casts[k].dynamic != pass)
+                continue;
+            float o[3];
+            origin(k, o);
+            int best = -1;
+            float bd = 1.44f;
+            for (size_t c = 0; c < ch.size(); c++) {
+                float dx = o[0] - ch[c].feet[0], dy = o[1] - ch[c].feet[1], d = dx * dx + dy * dy;
+                if (d < bd && o[2] > ch[c].feet[2] - 0.5f && o[2] < ch[c].feet[2] + 3)
+                    bd = d, best = (int)c;
+            }
+            if (pass == 2 && best < 0) {
+                ch.push_back({{o[0], o[1], o[2]}, 0});
+                best = (int)ch.size() - 1;
+            } else if (pass == 2 && o[2] < ch[best].feet[2]) {
+                memcpy(ch[best].feet, o, sizeof o);
+            }
+            of[k] = best;
+        }
+    if (ch.empty())
+        return;
+    if (!g_gstage[0]) {
+        D3D11_TEXTURE2D_DESC td = {};
+        td.Width = GBOX * GMAX, td.Height = GBOX;
+        td.MipLevels = td.ArraySize = 1;
+        td.Format = DXGI_FORMAT_R32_FLOAT;
+        td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_STAGING;
+        td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        for (ID3D11Texture2D *&t : g_gstage)
+            if (FAILED(g_d3d.dev->CreateTexture2D(&td, nullptr, &t)))
+                return;
+    }
+    float up[3] = {R[2], R[6], R[10]};                  // world z in view
+    float ul = sqrtf(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
+    if (ul < 1e-6f)
+        return;
+    std::vector<GroundReq> &rq = g_greq[g_gcur];
+    int W = (int)g_d3d.scene_width, H = (int)g_d3d.scene_height;
+    for (Ch &c : ch) {
+        const GroundHit *hit = nullptr;                 // the newest ground found near these feet
+        for (const GroundHit &h : g_ground) {
+            float dx = h.x - c.feet[0], dy = h.y - c.feet[1];
+            if (dx * dx + dy * dy < 0.25f && (!hit || h.frame > hit->frame))
+                hit = &h;
+        }
+        c.lift = hit ? c.feet[2] - hit->z : 0;
+        c.lift = c.lift < 0.05f ? 0 : c.lift > 3 ? 3 : c.lift;
+        if (log)
+            port_log("shadow snap: feet %.2f %.2f %.2f, ground %s%.2f (%d samples, z %.2f..%.2f, nearest %.2f), lift %.2f\n",
+                     c.feet[0], c.feet[1], c.feet[2], hit ? "" : "none ", hit ? hit->z : 0, hit ? hit->n : 0,
+                     hit ? hit->zmin : 0, hit ? hit->zmax : 0, hit ? hit->dnear : 0, c.lift);
+        if (rq.size() >= GMAX)
+            continue;
+        float v[4], cl[4];                              // feet on screen
+        for (int r = 0; r < 4; r++)
+            v[r] = R[r * 4] * c.feet[0] + R[r * 4 + 1] * c.feet[1] + R[r * 4 + 2] * c.feet[2] + R[r * 4 + 3];
+        for (int r = 0; r < 4; r++)
+            cl[r] = P[r * 4] * v[0] + P[r * 4 + 1] * v[1] + P[r * 4 + 2] * v[2] + P[r * 4 + 3] * v[3];
+        if (cl[3] < 0.5f)
+            continue;
+        float px = (cl[0] / cl[3] * 0.5f + 0.5f) * W, py = (0.5f - cl[1] / cl[3] * 0.5f) * H;
+        float half = fabsf(P[0]) * W * 0.5f / cl[3];    // pixels per world unit at the feet
+        half = half < 4 ? 4 : half > GBOX / 2 ? GBOX / 2 : half;
+        int x0 = (int)(px - half), y0 = (int)(py - half), x1 = x0 + (int)(2 * half), y1 = y0 + (int)(2 * half);
+        x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0, x1 = x1 > W ? W : x1, y1 = y1 > H ? H : y1;
+        if (x1 - x0 < 2 || y1 - y0 < 2)
+            continue;
+        GroundReq q;
+        memcpy(q.feet, c.feet, sizeof q.feet);
+        q.x0 = x0, q.y0 = y0, q.w = x1 - x0, q.h = y1 - y0;
+        q.sx = px, q.sy = py;
+        memcpy(q.P, P, sizeof q.P);
+        memcpy(q.Rinv, Rinv, sizeof q.Rinv);
+        D3D11_BOX box = {(UINT)x0, (UINT)y0, 0, (UINT)x1, (UINT)y1, 1};
+        g_d3d.ctx->CopySubresourceRegion(g_gstage[g_gcur], 0, (UINT)rq.size() * GBOX, 0, 0, g_d3d.gbuf_tex, 0, &box);
+        rq.push_back(q);
+    }
+    g_gcur ^= 1;
+    // Move each character for the shadow pass back along the camera ray through its feet until they reach the ground:
+    // it covers the same pixels, so its shadow starts where the feet show on screen. Straight down would put it under
+    // the floating model, which from above shows away from the feet.
+    std::vector<std::array<float, 3>> move(ch.size());
+    for (size_t c = 0; c < ch.size(); c++) {
+        float v[3], vl, dn;
+        for (int r = 0; r < 3; r++)
+            v[r] = R[r * 4] * ch[c].feet[0] + R[r * 4 + 1] * ch[c].feet[1] + R[r * 4 + 2] * ch[c].feet[2] + R[r * 4 + 3];
+        vl = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        dn = vl > 1e-4f ? (v[0] * up[0] + v[1] * up[1] + v[2] * up[2]) / (vl * ul) : 0;   // ray . up (< 0: down)
+        bool ray = dn < -0.03f;                         // a low camera moves it further back (up to 25 units); level: down
+        float d = ray ? ch[c].lift / -dn : ch[c].lift;
+        d = d > 25 ? 25 : d;
+        for (int r = 0; r < 3; r++)
+            move[c][r] = ray ? d * v[r] / vl : -d * up[r] / ul;
+        if (log && ch[c].lift > 0)
+            port_log("shadow snap: feet %.2f %.2f %.2f moved %.2f %s (ray . up %.2f)\n", ch[c].feet[0], ch[c].feet[1],
+                     ch[c].feet[2], d, ray ? "along the camera ray" : "down", dn);
+    }
+    for (size_t k = 0; k < g_casts.size(); k++) {
+        if (of[k] < 0 || ch[of[k]].lift <= 0)
+            continue;
+        float *ov = items[k].ov, t[3] = {move[of[k]][0], move[of[k]][1], move[of[k]][2]};
+        Snap sn = {{ov[3], ov[7], ov[11]}, {t[0], t[1], t[2]}};
+        if (!k || g_casts[k].consts != g_casts[k - 1].consts)
+            g_snaps.push_back(sn);
+        for (int r = 0; r < 3; r++)
+            for (int c = 0; c < 4; c++)
+                ov[r * 4 + c] += t[r] * ov[12 + c];
+    }
 }
 
 void d3d_shadow_apply()
@@ -993,6 +1224,33 @@ void d3d_shadow_apply()
         }
         ++it;
     }
+    if (have_r)
+        ground_snap(items, P, R, Rinv, g_diag_once);
+    if (g_diag_once) {                                  // [diagnostic] F12 capture (d3d_core.cpp): this frame's sun
+        g_diag_once = false;
+        port_log("shadow capture: frame %u, sun world %.3f %.3f %.3f (view %.3f %.3f %.3f, lum %.2f), %u casters%s\n",
+                 g_d3d.frame, g_sun_world[0], g_sun_world[1], g_sun_world[2], g_sun[0], g_sun[1], g_sun[2], g_sun_lum,
+                 (unsigned)items.size(), have_r ? "" : ", no world reference this frame");
+        port_log("shadow capture: scene P %.4f %.4f | %.4f %.4f %.4f %.4f; R t %.2f %.2f %.2f\n", P[0], P[5], P[10],
+                 P[11], P[14], P[15], have_r ? R[3] : 0, have_r ? R[7] : 0, have_r ? R[11] : 0);
+        // characters: their own projection (WVP * R^-1, bones output world) and the placement the replay assumes
+        // (P^-1 * WVP) vs the scene's world -> view R - a mismatch moves their shadow
+        int logged = 0;
+        for (size_t k = 0; k < g_casts.size() && logged < 80 && have_r; k++) {
+            if (!g_casts[k].dynamic || (k && g_casts[k].consts == g_casts[k - 1].consts))
+                continue;
+            float wvp[16], Pc[16];
+            wvp_of(&g_consts[g_casts[k].consts * 4], wvp);
+            mul4(wvp, Rinv, Pc);
+            const float *ov = items[k].ov;
+            bool world_skinned = fabsf(Pc[11] - P[11]) < 0.05f && fabsf(Pc[15] - P[15]) < 0.05f;
+            port_log("shadow capture: %s '%s' own P %.4f %.4f | %.4f %.4f %.4f %.4f; replay t %.2f %.2f %.2f "
+                     "(R t %.2f %.2f %.2f) row0 %.3f %.3f %.3f\n", world_skinned ? "SKINNED" : "lit-prop",
+                     g_casts[k].name ? g_casts[k].name : "?", Pc[0], Pc[5], Pc[10], Pc[11], Pc[14], Pc[15], ov[3], ov[7],
+                     ov[11], R[3], R[7], R[11], ov[0], ov[1], ov[2]);
+            logged++;
+        }
+    }
     if (g_d3d.frame % 900 == 0) {
         port_log("shadows: frame %u, %u drawn + %u cached casters (%u in cache)%s\n", g_d3d.frame,
                  (unsigned)g_casts.size(), (unsigned)(items.size() - g_casts.size()), (unsigned)g_cache.size(),
@@ -1085,6 +1343,7 @@ void d3d_shadow_apply()
         float LP[16];
         mul4(L, Pinv, LP);
         memcpy(g_prevLP, LP, sizeof LP);                // for the characters of the next frame (drawn before this)
+        memcpy(g_prevL, L, sizeof L);
         memcpy(g_prevP, P, sizeof g_prevP);
         g_prevD[0] = D[0], g_prevD[1] = D[1], g_prevD[2] = D[2];
         g_prev_valid = true;
