@@ -1030,6 +1030,9 @@ static void draw_program(const BYTE *const streams[16], const UINT strides[16], 
             port_log("soft particles: draw %u (frame %u, blend %X/%X)\n", soft_draws, g_d3d.frame, sf, d3d_nv(0x348));
     }
     psc[35 * 4 + 0] = (float)mat, psc[35 * 4 + 1] = msec, psc[35 * 4 + 2] = mat ? g_d3d.materials : 0;
+    // Lighting=vertex: lit draws (characters) keep the game's shader; mark them like the per-pixel variants so the
+    // screen-space sun shadow skips them (normals rebuilt from depth turn low-poly faces into dark facets)
+    psc[35 * 4 + 3] = !g_d3d.pixel_lighting && vs_lighting(g_cur_vs).ok ? 1.0f : 0.0f;
     psc[16 * 4 + 0] = g_d3d.specular;                   // per-pixel extras (only read by the lit variants)
     psc[16 * 4 + 1] = g_d3d.spec_power > 1 ? g_d3d.spec_power : 1;
     psc[16 * 4 + 2] = g_d3d.rim;

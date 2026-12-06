@@ -707,7 +707,8 @@ cbuffer PSConst : register(b1) { float4 pc_in[8]; float4 fog_color; float4 alpha
                                  float4 view_rows[3];   // lit / relit draws: object -> view (rotation + translation)
                                  float4 fx_params;      // bump height, effect light count, effect light intensity
                                  float4 fx_lights[8];   // effect lights, view space: (pos, radius), (colour)
-                                 float4 material; };    // class (1 water 2 lava 3 glow 4 foliage 5 cloth), seconds, strength
+                                 float4 material; };    // class (1 water 2 lava 3 glow 4 foliage 5 cloth), seconds, strength,
+                                                        // w: vertex-lit character (no screen-space sun shadow)
 Texture2D<float> smap_px : register(t5);
 SamplerComparisonState scmp_px : register(s5);
 Texture2D<float> gdepth : register(t4);                 // G-buffer view depth (soft-particle draws only)
@@ -871,8 +872,10 @@ std::string translate_ps(const std::string &src, std::vector<std::string> *warni
     h << "        float f = saturate((abs(gdepth.Load(int3(i.pos.xy, 0))) - i.pos.w) * soft_params.y);\n";
     h << "        outc.w *= f; if (soft_params.z > 1) outc.xyz *= f;\n";
     h << "    }\n";
-    // negative depth = no sun shadow over it: lit draws (shade themselves) and glowing materials (self-lit)
-    h << "    POut po; po.c = outc; po.g = float4(" << (pp && !rl ? "-" : "(material.x == 2 || material.x == 3 ? -1 : 1) * ")
+    // negative depth = no sun shadow over it: lit draws (shade themselves), glowing materials (self-lit) and lit draws
+    // with the game's vertex lighting (material.w: the screen-space pass rebuilds normals from depth - facets on faces)
+    h << "    POut po; po.c = outc; po.g = float4("
+      << (pp && !rl ? "-" : "(material.x == 2 || material.x == 3 || material.w > 0 ? -1 : 1) * ")
       << "i.pos.w, 0, 0, 0);   // G-buffer: view depth (negative: lit draw, shadows itself)\n";
     if (pp)                                            // G-buffer normal: view space, alpha 1 = present
         h << "    { float3 vn = float3(dot(view_rows[0].xyz, nn), dot(view_rows[1].xyz, nn), dot(view_rows[2].xyz, nn));\n"
