@@ -226,13 +226,14 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
             port_log("video: key F%u\n", (unsigned)(wp - VK_F1 + 1));
         if (wp == VK_F11)
             toggle_borderless(h);
-#if !PORT_RELEASE                                       // F4-F9 live A/B toggles: dev builds (release: the ini)
         else if (wp == VK_F4) {                         // live A/B of the HD texture pack (re-uploads every texture)
             g_d3d.hd_textures = !g_d3d.hd_textures;
             void d3d_textures_all_dirty();
             d3d_textures_all_dirty();
             port_log("video: HD textures %s (F4)\n", g_d3d.hd_textures ? "on" : "off");
-        } else if (wp == VK_F5) {
+        }
+#if !PORT_RELEASE                                       // F5-F9 live A/B toggles: dev builds (release: the ini)
+        else if (wp == VK_F5) {
             g_d3d.shadows = !g_d3d.shadows;
             port_log("video: shadows %s (F5)\n", g_d3d.shadows ? "on" : "off");
         } else if (wp == VK_F6) {
@@ -1171,6 +1172,13 @@ void d3d_present()
     DWORD now = GetTickCount();
     if (now - last_tick >= 500 && timed) {
         char title[384];
+#if PORT_RELEASE                                        // release: F4 (HD textures) is its only key
+        _snprintf(title, sizeof title,
+                  "Gladius - frame %u - %.0f fps | cpu %.1f ms (max %.1f) | present %.1f ms (max %.1f) | draws %u (max %u)"
+                  " || F4 HD %s",
+                  g_d3d.frame, (g_d3d.frame - last_frame) * 1000.0 / (now - last_tick), cpu_sum / timed, cpu_max,
+                  pres_sum / timed, pres_max, draw_sum / timed, draw_max, g_d3d.hd_textures ? "on" : "off");
+#else
         _snprintf(title, sizeof title,
                   "Gladius - frame %u - %.0f fps | cpu %.1f ms (max %.1f) | present %.1f ms (max %.1f) | draws %u (max %u)"
                   " || F4 HD %s  F5 shadows %s  F6 AO %s  F7 soft %s  F8 light %s  F9 AA %s",
@@ -1178,6 +1186,7 @@ void d3d_present()
                   pres_sum / timed, pres_max, draw_sum / timed, draw_max, g_d3d.hd_textures ? "on" : "off",
                   g_d3d.shadows ? "on" : "off", g_d3d.ssao ? "on" : "off", g_d3d.soft_particles ? "on" : "off",
                   g_d3d.pixel_lighting ? "pixel" : "vertex", aa_name());
+#endif
         title[sizeof title - 1] = 0;
         SetWindowTextA(g_d3d.hwnd, title);
         if (perf_log > 0)
