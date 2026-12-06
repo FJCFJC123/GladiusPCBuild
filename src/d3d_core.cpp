@@ -210,6 +210,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
             port_godcam_toggle();
             return 0;
         }
+#if !PORT_RELEASE                                       // dev builds: number row keys
         if (wp == '0' && !(lp & 0x40000000)) {         // debug views: scene, AO, AO unblurred, AO noise, depth bend
             static int view;
             view = (view + 1) % 5;
@@ -220,6 +221,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         }
         if (wp >= '4' && wp <= '9')                     // number row 4..9 = F4..F9 (keyboards whose F keys are
             wp = VK_F4 + (wp - '4');                    // media keys without Fn; the game's keys skip the number row)
+#endif
         if (wp >= VK_F1 && wp <= VK_F24 && !(lp & 0x40000000))
             port_log("video: key F%u\n", (unsigned)(wp - VK_F1 + 1));
         if (wp == VK_F11)
