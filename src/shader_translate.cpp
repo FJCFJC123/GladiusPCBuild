@@ -716,7 +716,8 @@ struct POut { float4 c : SV_Target0; float4 g : SV_Target1; float4 n : SV_Target
 float fog_factor(float d)
 {
     int m = (int)fog_params.x;
-    d = abs(d);
+    // no abs(): the Xbox D3D (0x2B95F0) programs NV2A LINEAR 0x2601 / EXP 0x800 / EXP2 0x801, never the _ABS modes, so a
+    // negative fog coordinate means no fog (cinematic rigs, e.g. Valens / Ludo in 18v: oFog about -29 -> washed out)
     if (m == 4) return saturate((fog_params.z - d) / max(fog_params.z - fog_params.y, 0.0001));   // linear
     if (m == 2) return saturate(exp(-d * fog_params.w));                                          // exp
     if (m == 3) { float e = d * fog_params.w; return saturate(exp(-e * e)); }                      // exp2
