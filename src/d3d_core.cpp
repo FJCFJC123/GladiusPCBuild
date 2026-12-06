@@ -226,6 +226,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
             port_log("video: key F%u\n", (unsigned)(wp - VK_F1 + 1));
         if (wp == VK_F11)
             toggle_borderless(h);
+#if !PORT_RELEASE                                       // F4-F9 live A/B toggles: dev builds (release: the ini)
         else if (wp == VK_F4) {                         // live A/B of the HD texture pack (re-uploads every texture)
             g_d3d.hd_textures = !g_d3d.hd_textures;
             void d3d_textures_all_dirty();
@@ -247,6 +248,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
             g_d3d.anti_alias = (g_d3d.anti_alias + 1) % 3;   // off -> FXAA -> TAA
             port_log("video: anti-aliasing %s (F9)\n", aa_name());
         }
+#endif
         break;
     case WM_CLOSE:
         port_log("window closed - exiting\n");
