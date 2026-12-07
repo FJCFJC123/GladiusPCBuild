@@ -145,9 +145,12 @@ static bool code_unlock20()
 }
 
 // 4: recruits arrive unskilled with the JP their level earned (5 at level 1, +10 at 2 and 3, +15 per level after).
-// The recruit office loader (0x9EA50, GC FUN_8013DD04) builds each gladiator for sale through the unit-create wrapper
-// 0xE6CB0 (cdecl: unit, name, level, flag; GC FUN_800DF4E8). Only that call site is redirected; starting schools,
-// scripted / quest units, battle summons and previews are stock. Like the GC hook (0x800DFA78), the first skill the
+// The GC hook (0x800DFA78) runs for every unit the unit-create wrapper builds except three call stacks (r1 compared
+// with 0x8049EA40 / 0x8049EA20 / 0x804A0990). Of the wrapper's (0xE6CB0, cdecl: unit, name, level, flag; GC
+// FUN_800DF4E8) six callers, the three left stock are the school file loader 0xAD2E4 (saved / starting roster: JP and
+// skills come from the file), battle summons 0xD73A4 and the preview widget 0xEFB7B. Redirected: the recruit office
+// 0x9EF7E (0x9EA50, GC FUN_8013DD04), script AddUnit 0x2C642 (story joins: Ursula, Urlan, Eiji, Gwazi) and quest
+// reward units 0x15CBBC. Like the GC hook, the first skill the
 // unit-create skill loop (0xE68F0, GC FUN_800DF5A0) adds sets the JP and zeroes the loop's level, so the level-range
 // test drops the rest of the level's skills.
 typedef int(__cdecl *UnitCreateFn)(void *unit, const char *name, int level, int flag);
@@ -185,11 +188,16 @@ static int __cdecl recruit_skill_add(void *list, void *skill)
 
 static bool code_preserve_jp()
 {
-    const DWORD site = 0x9EF7E, skill = 0xE6C69;
-    BYTE *p = (BYTE *)site, *s = (BYTE *)skill;
-    if (p[0] != 0xE8 || site + 5 + *(int32_t *)(p + 1) != 0xE6CB0) return false;
+    static const DWORD sites[] = {0x9EF7E, 0x2C642, 0x15CBBC};   // recruit office, script AddUnit, quest reward
+    const DWORD skill = 0xE6C69;
+    BYTE *s = (BYTE *)skill;
+    for (DWORD site : sites) {
+        BYTE *p = (BYTE *)site;
+        if (p[0] != 0xE8 || site + 5 + *(int32_t *)(p + 1) != 0xE6CB0) return false;
+    }
     if (s[0] != 0xE8 || skill + 5 + *(int32_t *)(s + 1) != 0xB8100 || *(DWORD *)0xE6C40 != 0x78245C8B) return false;
-    *(int32_t *)(p + 1) = (int32_t)((DWORD)recruit_create - (site + 5));
+    for (DWORD site : sites)
+        *(int32_t *)((BYTE *)site + 1) = (int32_t)((DWORD)recruit_create - (site + 5));
     *(int32_t *)(s + 1) = (int32_t)((DWORD)recruit_skill_add - (skill + 5));
     return true;
 }
