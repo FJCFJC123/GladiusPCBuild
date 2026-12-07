@@ -6,6 +6,7 @@
 #include <math.h>
 
 UINT g_game_res_w = 640, g_game_res_h = 480;
+bool g_s2d_back_aspect;                                 // 2D back layer renders with sys_aspect 4/3 (d3d_render.cpp)
 
 // 16-bit width (W) / height (H) immediates and fields
 static const struct { DWORD addr; WORD retail; char what; const char *note; } INT_SITES[] = {
@@ -336,7 +337,11 @@ void port_game_resolution(const char *ini)
     for (DWORD site : BUILD_FRUSTUM_CALLS)
         fx = fx && redirect_call(site, 0x1AB030, (void *)build_frustum, "2D menu particles (frustum)");
     fx = fx && redirect_call(0x851EF, 0x1AF8E0, (void *)s2d_fx_render, "2D menu particles (fx_Render)");
-    if (fx && *(const DWORD *)FIRE2D_HW_OPERAND == 0x4C96D0)
+    // The second 2D layer (0x85160, a render callback: Fire2d emitters fired without the 'front' flag, e.g. the 'menu'
+    // shimmer) draws through s2dCamera as well; it rendered with the wide sys_aspect.
+    fx = fx && redirect_call(0x85198, 0x1AC960, (void *)s2d_activate, "2D menu particles, back layer (activate)");
+    g_s2d_back_aspect = fx;                             // its fx_Render call is d3d_render.cpp's (fx_render_back)
+    if (fx &&*(const DWORD *)FIRE2D_HW_OPERAND == 0x4C96D0)
         *(const float **)FIRE2D_HW_OPERAND = &k_fire2d_hw;
     else if (fx)
         port_log("video: FX::Fire2d H/W operand at %06X unexpected - 2D emitters not remapped\n", FIRE2D_HW_OPERAND);

@@ -956,6 +956,19 @@ static void __cdecl fx_render_3d(int arg)
     d3d_taa_mark_3d();
 }
 
+// 0x851A9 is the render callback 0x85160: the 2D back layer (Fire2d emitters without the front flag, e.g. the 'menu'
+// shimmer), drawn through s2dCamera. At a wide resolution it renders with sys_aspect at 4/3 like the front layer
+// (game_resolution.cpp s2d_fx_render).
+extern bool g_s2d_back_aspect;                          // game_resolution.cpp
+static void __cdecl fx_render_back(int arg)
+{
+    float *sys_aspect = (float *)0x4C96CC, saved = *sys_aspect;
+    if (g_s2d_back_aspect)
+        *sys_aspect = 4.0f / 3.0f;
+    fx_render_3d(arg);
+    *sys_aspect = saved;
+}
+
 void d3d_install_fx_hooks()
 {
     d3d_shadow_install_cull();                          // d3d_shadow.cpp: off-screen casters still get drawn
@@ -972,7 +985,8 @@ void d3d_install_fx_hooks()
             port_log("renderer: fx_Render call at %06X unexpected, not hooked\n", site);
             continue;
         }
-        *(int32_t *)(p + 1) = (int32_t)((DWORD)fx_render_3d - (site + 5));
+        void *fn = site == 0x851A9 ? (void *)fx_render_back : (void *)fx_render_3d;
+        *(int32_t *)(p + 1) = (int32_t)((DWORD)fn - (site + 5));
     }
 }
 
