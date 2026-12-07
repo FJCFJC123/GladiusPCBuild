@@ -304,6 +304,25 @@ static void install_credits_fix()
         *(const int **)(r.at + 4) = r.to;
 }
 
+// Talk boxes (0xBF060, thiscall box, float *x, float *y in 640x448 UI units): the position goes to screen pixels, the
+// safe-area clamp 0x1EB440 (fractions of the screen size), and with the letterbox up a clamp to y 67.2 .. 380.8 - the
+// bars' edges in 480 lines - then back. At 1080 lines those limits are the top third of the frame, so boxes near the
+// bottom were pushed up under the top bar (cut off). The call runs with the screen size held at 640x480: the result is
+// a UI position, so it comes out as on the Xbox at any resolution.
+typedef void(__fastcall *TalkBoxPlaceFn)(void *box, void *edx, float *x, float *y);
+static void __fastcall talkbox_place(void *box, void *edx, float *x, float *y)
+{
+    int *w = (int *)0x4C96EC, *h = (int *)0x4C96E8, sw = *w, sh = *h;
+    *w = 640, *h = 480;
+    ((TalkBoxPlaceFn)0xBF060)(box, edx, x, y);
+    *w = sw, *h = sh;
+}
+static void install_talkbox_fix()
+{
+    for (DWORD site : {0x29409u, 0xC2669u, 0xBF300u, 0xBF310u, 0xBF202u})
+        redirect_call(site, 0xBF060, (void *)talkbox_place, "talk box placement");
+}
+
 // Apply [video] Resolution / UiMode / UiAspect and install the 2D, particle and movie hooks.
 void port_game_resolution(const char *ini)
 {
@@ -313,6 +332,7 @@ void port_game_resolution(const char *ini)
     install_view_projection_scale();
     install_letterbox_fix();
     install_credits_fix();
+    install_talkbox_fix();
     char val[32];
     GetPrivateProfileStringA("video", "Resolution", "640x480", val, sizeof val, ini);
     UINT w, h;
