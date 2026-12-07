@@ -304,6 +304,28 @@ static void install_credits_fix()
         *(const int **)(r.at + 4) = r.to;
 }
 
+// Offsets authored in 640x480 pixels but divided by the real screen size (same CVTSI2SS xmm, [disp32] reads as the
+// credits): at a bigger resolution they shrink to a pixel or less while the text around them scales up.
+//   0x6F270 / 0x6F284    menu / HUD text drop shadow (2 / W, 4 / H): hugged the glyphs, text looked flat
+//   0x1C157D / 0x1C158C  floating world text (damage numbers) outline (2 / W, 2 / H): a hairline (its viewport reads
+//                        0x1C155F / 0x1C1564 just before need the real size and are left alone)
+//   0x19327D / 0x193294  LOADING text bevel (+-1.5 / W, +-1.5 / H): the three-colour emboss disappeared
+//   0x163B43 / 0x163B67  swing-meter test banner (H * 0.5, W * 0.1 as a 640x448 position): drawn off-screen
+static void install_ui_offset_fix()
+{
+    static const int k_w = 640, k_h = 480;
+    static const struct { DWORD at, from; const int *to; } reads[] = {
+        {0x6F270, 0x4C96EC, &k_w},  {0x6F284, 0x4C96E8, &k_h},  {0x1C157D, 0x4C96EC, &k_w}, {0x1C158C, 0x4C96E8, &k_h},
+        {0x19327D, 0x4C96EC, &k_w}, {0x193294, 0x4C96E8, &k_h}, {0x163B43, 0x4C96E8, &k_h}, {0x163B67, 0x4C96EC, &k_w}};
+    for (auto &r : reads)
+        if (memcmp((const void *)r.at, "\xF3\x0F\x2A", 3) || *(const DWORD *)(r.at + 4) != r.from) {
+            port_log("video: UI offset read at %06X unexpected - offsets left at screen size\n", r.at);
+            return;
+        }
+    for (auto &r : reads)
+        *(const int **)(r.at + 4) = r.to;
+}
+
 // Talk boxes (0xBF060, thiscall box, float *x, float *y in 640x448 UI units): the position goes to screen pixels, the
 // safe-area clamp 0x1EB440 (fractions of the screen size), and with the letterbox up a clamp to y 67.2 .. 380.8 - the
 // bars' edges in 480 lines - then back. At 1080 lines those limits are the top third of the frame, so boxes near the
@@ -333,6 +355,7 @@ void port_game_resolution(const char *ini)
     install_letterbox_fix();
     install_credits_fix();
     install_talkbox_fix();
+    install_ui_offset_fix();
     char val[32];
     GetPrivateProfileStringA("video", "Resolution", "640x480", val, sizeof val, ini);
     UINT w, h;
