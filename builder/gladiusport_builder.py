@@ -743,18 +743,17 @@ def gui():
     box = ttk.LabelFrame(tab, text="Options", padding=8)
     box.grid(row=2, column=0, columnspan=3, sticky="ew", pady=8)
     box.columnconfigure(1, weight=1)
-    ttk.Checkbutton(box, text="Versus always available (no story progress needed)", variable=v_vs).grid(
-        row=0, column=0, columnspan=2, sticky="w")
-    ttk.Checkbutton(box, text="Developer menus (splash school loader, world map Y menu, battle Debug Menu)",
-                    variable=v_dev).grid(row=1, column=0, columnspan=2, sticky="w")
-    ttk.Checkbutton(box, text="Console window (troubleshooting)", variable=v_con).grid(row=0, column=0, columnspan=2,
-                                                                                         sticky="w")
-    ttk.Checkbutton(box, text="Level editor (gladius_editor.exe: props, meshes, levels, battle grid)",
-                    variable=v_edit).grid(row=3, column=0, columnspan=2, sticky="w")
+    checks = ttk.Frame(box)                              # one column of tick boxes (shared grid rows hid each other)
+    checks.grid(row=0, column=0, columnspan=2, sticky="w")
+    ttk.Checkbutton(checks, text="Versus always available (no story progress needed)", variable=v_vs).pack(anchor="w")
+    ttk.Checkbutton(checks, text="Developer menus (splash school loader, world map Y menu, battle Debug Menu)",
+                    variable=v_dev).pack(anchor="w")
+    ttk.Checkbutton(checks, text="Console window (troubleshooting)", variable=v_con).pack(anchor="w")
+    ttk.Checkbutton(checks, text="Level editor (gladius_editor.exe: props, meshes, levels, battle grid)",
+                    variable=v_edit).pack(anchor="w")
     if has_devtools:                                     # builders made by build_exe.bat bundle them
-        ttk.Checkbutton(box, text="Developer tools (console, graphs, script debugger; "
-                        "script source needs Python 3)", variable=v_devtools).grid(row=2, column=0, columnspan=2,
-                                                                                  sticky="w")
+        ttk.Checkbutton(checks, text="Developer tools (console, graphs, script debugger; "
+                        "script source needs Python 3)", variable=v_devtools).pack(anchor="w")
     ttk.Label(box, text="Online name").grid(row=4, column=0, sticky="w", pady=(6, 0))
     ttk.Entry(box, textvariable=v_name, width=20).grid(row=4, column=1, sticky="w", padx=6, pady=(6, 0))
     ttk.Label(box, text="Online server").grid(row=5, column=0, sticky="w")
