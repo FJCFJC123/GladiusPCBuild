@@ -287,6 +287,23 @@ static void install_letterbox_fix()
     redirect_call(0x1CD41C, 0x183C20, (void *)letterbox_draw, "letterbox TAA resolve");
 }
 
+// Credits (draw 0xFA860): config\gladius.crd places each line in 640x480 pixels and the draw scales them by
+// 2 / sys screen size (0x4C96EC width, 0x4C96E8 height) while the text scale is fixed - at a bigger resolution the lines
+// close up and overlap. Its three reads (CVTSI2SS xmm, [disp32]) take the retail 640 / 480 instead.
+static void install_credits_fix()
+{
+    static const int k_w = 640, k_h = 480;
+    static const struct { DWORD at, from; const int *to; } reads[] = {
+        {0xFA87E, 0x4C96EC, &k_w}, {0xFA892, 0x4C96E8, &k_h}, {0xFA9A9, 0x4C96EC, &k_w}};
+    for (auto &r : reads)
+        if (memcmp((const void *)r.at, "\xF3\x0F\x2A", 3) || *(const DWORD *)(r.at + 4) != r.from) {
+            port_log("video: credits draw at %06X unexpected - line spacing left at screen size\n", r.at);
+            return;
+        }
+    for (auto &r : reads)
+        *(const int **)(r.at + 4) = r.to;
+}
+
 // Apply [video] Resolution / UiMode / UiAspect and install the 2D, particle and movie hooks.
 void port_game_resolution(const char *ini)
 {
@@ -295,6 +312,7 @@ void port_game_resolution(const char *ini)
     install_rect_cache_bypass();
     install_view_projection_scale();
     install_letterbox_fix();
+    install_credits_fix();
     char val[32];
     GetPrivateProfileStringA("video", "Resolution", "640x480", val, sizeof val, ini);
     UINT w, h;
