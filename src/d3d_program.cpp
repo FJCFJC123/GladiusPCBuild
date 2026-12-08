@@ -73,6 +73,18 @@ static UINT attr_bytes(DWORD fmt)
     return 4 * size;
 }
 
+static UINT fetch_bytes(DWORD fmt)                     // bytes the input layout reads (attr_dxgi's format)
+{
+    int type = fmt & 15, size = (fmt >> 4) & 15;
+    switch (type) {
+    case 2: return 4 * size;
+    case 0: case 4: case 6: return 4;
+    case 1: return size == 1 ? 2 : size == 2 ? 4 : 8;
+    case 5: return size <= 2 ? 4 : 8;
+    }
+    return 16;
+}
+
 static DXGI_FORMAT attr_dxgi(DWORD fmt)
 {
     int type = fmt & 15, size = (fmt >> 4) & 15;
@@ -902,16 +914,45 @@ static void draw_program(const BYTE *const streams[16], const UINT strides[16], 
     for (int a = 0; a < 16; a++)
         if (lk.vs.formats[a] != 0x02)
             used[slots[a].stream & 15] = true;
-    UINT transient = 0;                                 // transient (UP / inline) bytes, all in one ring Map
+    // A stream whose stride isn't a multiple of 4, or whose last attribute's fetch reaches past it (the bone index
+    // stream: 1-3 shorts, 2 / 6 bytes a vertex, fetched as R16G16 / R16G16B16A16) is repacked to a padded stride:
+    // older AMD cards (Radeon HD 5000 / 6000) misread unaligned fetches - skinned characters came out as spikes.
+    const BYTE *src[16];
+    UINT sstride[16];
+    for (int s = 0; s < 16; s++)
+        src[s] = streams[s], sstride[s] = strides[s];
     for (int s = 0; s < 16; s++) {
         if (!used[s] || !streams[s] || !strides[s])
             continue;
-        UINT bytes = strides[s] * vertex_count;
+        UINT need = strides[s];
+        for (int a = 0; a < 16; a++)
+            if (lk.vs.formats[a] != 0x02 && (slots[a].stream & 15) == (DWORD)s) {
+                UINT end = slots[a].offset + fetch_bytes(lk.vs.formats[a]);
+                need = end > need ? end : need;
+            }
+        need = (need + 3) & ~3u;
+        if (need == strides[s])
+            continue;
+        static std::set<DWORD> logged;
+        if (logged.insert(strides[s] << 16 | need).second)
+            port_log("vertex stream: stride %u repacked to %u (aligned fetches)\n", strides[s], need);
+        static std::unordered_map<DWORD, std::vector<BYTE>> padded;   // by source address (stable GPU cache key)
+        std::vector<BYTE> &v = padded[(DWORD)streams[s]];
+        v.assign((size_t)need * vertex_count, 0);
+        for (UINT i = 0; i < vertex_count; i++)
+            memcpy(&v[(size_t)i * need], streams[s] + (size_t)i * strides[s], strides[s]);
+        src[s] = v.data(), sstride[s] = need;
+    }
+    UINT transient = 0;                                 // transient (UP / inline) bytes, all in one ring Map
+    for (int s = 0; s < 16; s++) {
+        if (!used[s] || !src[s] || !sstride[s])
+            continue;
+        UINT bytes = sstride[s] * vertex_count;
         if (cached)                                     // vertex buffer memory: GPU copy cached by address
-            bufs[s] = cached_stream(streams[s], bytes);
+            bufs[s] = cached_stream(src[s], bytes);
         else
             transient += (bytes + 15) & ~15u;
-        strd[s] = strides[s];
+        strd[s] = sstride[s];
     }
     ProfScope pz_trans(PZ_TRANSIENT);
     prof_count(PC_TRANSIENT, transient + (UINT)indices.size() * 4);
@@ -921,10 +962,10 @@ static void draw_program(const BYTE *const streams[16], const UINT strides[16], 
         if (!dst)
             return;
         for (int s = 0, at = 0; s < 16; s++) {
-            if (!used[s] || !streams[s] || !strides[s])
+            if (!used[s] || !src[s] || !sstride[s])
                 continue;
-            UINT bytes = strides[s] * vertex_count;
-            memcpy(dst + at, streams[s], bytes);
+            UINT bytes = sstride[s] * vertex_count;
+            memcpy(dst + at, src[s], bytes);
             bufs[s] = g_vring.buf;
             offs[s] = base + at;
             at += (bytes + 15) & ~15u;
