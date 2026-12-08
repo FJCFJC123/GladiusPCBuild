@@ -944,9 +944,23 @@ static void draw_program(const BYTE *const streams[16], const UINT strides[16], 
         static std::set<DWORD> logged;
         if (logged.insert(strides[s] << 16 | need).second)
             port_log("vertex stream: stride %u repacked to %u (aligned fetches)\n", strides[s], need);
-        static std::unordered_map<DWORD, std::vector<BYTE>> padded;   // by source address (stable GPU cache key)
+        // one copy per source address, kept as the GPU cache key: it only grows, since cached_stream hashes up to the
+        // largest size seen at an address; when it moves, its old address leaves the cache (a later copy could get it)
+        static std::unordered_map<DWORD, std::vector<BYTE>> padded;
         std::vector<BYTE> &v = padded[(DWORD)streams[s]];
-        v.assign((size_t)need * vertex_count, 0);
+        size_t n = (size_t)need * vertex_count;
+        if (v.size() < n) {
+            if (!v.empty()) {
+                auto it = g_vb_cache.find((DWORD)v.data());
+                if (it != g_vb_cache.end()) {
+                    if (it->second.buf)
+                        it->second.buf->Release();
+                    g_vb_cache.erase(it);
+                }
+            }
+            std::vector<BYTE>(n + n / 2).swap(v);
+        }
+        memset(v.data(), 0, n);
         for (UINT i = 0; i < vertex_count; i++)
             memcpy(&v[(size_t)i * need], streams[s] + (size_t)i * strides[s], strides[s]);
         src[s] = v.data(), sstride[s] = need;
