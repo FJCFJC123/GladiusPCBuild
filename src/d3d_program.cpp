@@ -592,6 +592,7 @@ struct TexInfo {
     int material;
     bool blob_shadow;                                   // the engine's blob shadow ("shadow"): not drawn with real shadows
     bool no_cast;                                       // sky / sun: never casts
+    bool water_sheet;                                   // water or a shore fade (shore5: blue fading out over the sand)
     bool logged;                                        // [diagnostic] "shadow caster" line written
     const char *name;                                   // interned ("" = unknown)
 };
@@ -609,6 +610,13 @@ static const TexInfo &tex_info(DWORD data, DWORD format)
         t.material = material_of_key(k);
         t.blob_shadow = k == "shadow";
         t.no_cast = !k.compare(0, 3, "sky") || !k.compare(0, 4, "sun_");
+        {
+            std::string l = k;
+            for (char &ch : l)
+                ch = (char)tolower((unsigned char)ch);
+            t.water_sheet = l.find("water") != std::string::npos || l.find("ocean") != std::string::npos ||
+                            l.find("river") != std::string::npos || l.find("shore") != std::string::npos;
+        }
         t.logged = logged;
     }
     return t;
@@ -1166,7 +1174,9 @@ static void draw_program(const BYTE *const streams[16], const UINT strides[16], 
     // real sun shadows replace the engine's blob shadows; sky / sun never cast
     if (ti && ti->blob_shadow && d3d_shadows_on())
         return;
+    g_d3d.water_draw = ti && ti->water_sheet && !g_d3d.in_fx;
     d3d_begin_draw(false, soft);
+    g_d3d.water_draw = false;
     ID3D11SamplerState *samplers[4];
     {
         ProfScope pz(PZ_STATE);

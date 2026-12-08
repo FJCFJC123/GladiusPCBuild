@@ -314,10 +314,13 @@ static void apply_state(bool pretransformed)
     rt.RenderTargetWriteMask = ((cm >> 16) & 1 ? 1 : 0) | ((cm >> 8) & 1 ? 2 : 0) | (cm & 1 ? 4 : 0) | (cm >> 24 ? 8 : 0);
     // G-buffer depth: opaque engine-program draws only (no blending, depth written) - not FX, glass or 2D
     bd.IndependentBlendEnable = TRUE;
-    bd.RenderTarget[1].RenderTargetWriteMask =
-        !pretransformed && !rt.BlendEnable && g_nv[NV_DEPTH_MASK / 4] && g_nv[NV_DEPTH_TEST_ENABLE / 4] && rt.RenderTargetWriteMask
-            ? D3D11_COLOR_WRITE_ENABLE_RED : 0;
-    bd.RenderTarget[2].RenderTargetWriteMask = bd.RenderTarget[1].RenderTargetWriteMask ? D3D11_COLOR_WRITE_ENABLE_ALL : 0;
+    bool gdepth = !pretransformed && !rt.BlendEnable && g_nv[NV_DEPTH_MASK / 4] && g_nv[NV_DEPTH_TEST_ENABLE / 4] &&
+                  rt.RenderTargetWriteMask;
+    // + water: a see-through sheet over the seabed (no depth written); sun shadows land on its surface, not the seabed
+    // (a floating boat's shadow went down to the sand, shifted away by the water depth). Normals stay the seabed's.
+    bool water = !pretransformed && g_d3d.water_draw && g_nv[NV_DEPTH_TEST_ENABLE / 4] && rt.RenderTargetWriteMask;
+    bd.RenderTarget[1].RenderTargetWriteMask = gdepth || water ? D3D11_COLOR_WRITE_ENABLE_RED : 0;
+    bd.RenderTarget[2].RenderTargetWriteMask = gdepth ? D3D11_COLOR_WRITE_ENABLE_ALL : 0;
     // motion vectors: every opaque program draw, depth written or not (sky domes, flat engine-drawn 2D: their own
     // motion, zero for a static panel) - only blended draws leave the pixel's motion to what is under them
     bd.RenderTarget[3].RenderTargetWriteMask = !pretransformed && !rt.BlendEnable && rt.RenderTargetWriteMask

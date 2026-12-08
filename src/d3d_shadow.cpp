@@ -394,24 +394,37 @@ static bool g_diag_once;
 void d3d_shadow_diag_next() { g_diag_once = true; }    // log the next shadowed frame's sun and casters (F12 capture)
 
 // ------------------------------------------------------------------------------------------------ recording
+static void record_late(const Cast &c, const std::vector<UINT> &indices, const float *vsc);
 void d3d_shadow_record(ID3D11VertexShader *vs, ID3D11InputLayout *layout, ID3D11Buffer *const bufs[16],
                        const UINT strd[16], const UINT offs[16], D3D11_PRIMITIVE_TOPOLOGY topo,
                        const std::vector<UINT> &indices, const float *vsc, ID3D11ShaderResourceView *tex0, float aref,
                        const char *name, int dynamic, ID3D11Buffer *ib, DWORD consts_gen)
 {
-    if (!d3d_shadows_on() || g_done_frame == g_d3d.frame)
+    if (!d3d_shadows_on())
+        return;
+    bool late = g_done_frame == g_d3d.frame;            // after this frame's shadow map: only the effect pass (birds)
+    if (late && !g_d3d.in_fx)
         return;
     Cast c = {};
     c.vs = vs;
     c.layout = layout;
-    for (int s = 0; s < 16; s++) {
-        c.bufs[s] = bufs[s];
-        if (bufs[s])
-            bufs[s]->AddRef();
-        c.strd[s] = strd[s], c.offs[s] = offs[s];
-    }
+    for (int s = 0; s < 16; s++)
+        c.bufs[s] = bufs[s], c.strd[s] = strd[s], c.offs[s] = offs[s];
     c.topo = topo;
     c.count = (UINT)indices.size();
+    c.ib = ib;
+    c.tex0 = tex0;
+    c.aref = aref;
+    c.name = name;
+    c.dynamic = dynamic;
+    if (late) {
+        record_late(c, indices, vsc);
+        return;
+    }
+    c.ib = nullptr, c.tex0 = nullptr;
+    for (ID3D11Buffer *b : c.bufs)
+        if (b)
+            b->AddRef();
     if (ib) {                                           // the draw's own cached index buffer (d3d_program.cpp)
         c.ib = ib;
         ib->AddRef();
@@ -660,6 +673,44 @@ static void cached_release(Cached &e)
     if (e.tex0) e.tex0->Release();
 }
 
+// Late casters: solid meshes the engine draws inside its effect pass (the world map's circling birds), after this frame's
+// shadow map is made. Kept with their world placement (this frame's camera) and cast into the next frame's map.
+static std::vector<Cached> g_late;
+static DWORD g_late_frame = 0xFFFFFFFF;
+
+static void record_late(const Cast &c, const std::vector<UINT> &indices, const float *vsc)
+{
+    if (g_late_frame != g_d3d.frame) {
+        for (Cached &e : g_late)
+            cached_release(e);
+        g_late.clear();
+        g_late_frame = g_d3d.frame;
+    }
+    float Pinv[16], Rinv[16], wvp[16], ov[16];
+    if (g_cam_frame != g_d3d.frame || g_late.size() >= 64 || !invert4(g_cam_P, Pinv) || !invert4(g_cam_R, Rinv))
+        return;
+    g_late.emplace_back();
+    Cached &e = g_late.back();
+    e.vs = c.vs, e.layout = c.layout, e.topo = c.topo, e.tex0 = c.tex0, e.aref = c.aref, e.ib = c.ib;
+    for (int s = 0; s < 16; s++) {
+        e.bufs[s] = c.bufs[s];
+        if (e.bufs[s]) e.bufs[s]->AddRef();
+        e.strd[s] = c.strd[s], e.offs[s] = c.offs[s];
+    }
+    if (e.tex0) e.tex0->AddRef();
+    if (e.ib)
+        e.ib->AddRef();
+    else
+        e.idx = indices;
+    e.count = c.count;
+    e.consts.assign(vsc, vsc + VSC * 4);
+    wvp_of(vsc, wvp);
+    mul4(Pinv, wvp, ov);                                // object -> view
+    mul4(Rinv, ov, e.M);                                // object -> world
+    e.name = c.name ? c.name : "";
+    e.stable = 0, e.seen = g_d3d.frame, e.changes = 0, e.view_bones = false;
+}
+
 static void cache_clear()
 {
     for (auto &kv : g_cache)
@@ -696,8 +747,10 @@ static void dir_xform(const float m[16], const float v[3], float out[3])   // di
 // shadow starts away from the feet (the game's blob shadow hid it). For the shadow pass each character is moved down to
 // the visible ground under it, taken from the G-buffer around its feet (positive depth = not a character) and read back
 // one frame late. Its own surfaces look the shadow map up with the same shift (d3d_shadow_lookup).
-enum { GBOX = 64, GMAX = 16 };                          // readback box per character (pixels), characters per frame
-struct GroundReq { float feet[3], sx, sy; int x0, y0, w, h; float P[16], Rinv[16]; };   // sx, sy: feet on screen
+// Boats (propship*) float on the water, which is only a see-through sheet painted over the sand: their shadow went down
+// to the sand, shifted away from the hull by the depth. They get the same move, over a longer reach.
+enum { GBOX = 128, GMAX = 16 };                         // readback box per object (pixels), objects per frame
+struct GroundReq { float feet[3], sx, sy; int x0, y0, w, h; float P[16], Rinv[16]; bool boat; };   // sx, sy: feet on screen
 static ID3D11Texture2D *g_gstage[2];
 static std::vector<GroundReq> g_greq[2];
 static int g_gcur;
@@ -737,7 +790,8 @@ static void ground_read()                               // the boxes copied last
                     float dx = g[0] - q.feet[0], dy = g[1] - q.feet[1];
                     // within reach of the camera ray (a low camera meets the ground far behind the feet), not a wall
                     // or a drop
-                    if (dx * dx + dy * dy > 625.0f || g[2] > q.feet[2] + 0.3f || g[2] < q.feet[2] - 4)
+                    float reach = q.boat ? 1600.0f : 625.0f, drop = q.boat ? 30.0f : 4.0f;
+                    if (dx * dx + dy * dy > reach || g[2] > q.feet[2] + 0.3f || g[2] < q.feet[2] - drop)
                         continue;
                     float ex = q.x0 + x - q.sx, ey = q.y0 + y - q.sy;
                     smp.push_back({ex * ex + ey * ey, g[2]});
@@ -772,7 +826,7 @@ static void ground_snap(std::vector<Replay> &items, const float P[16], const flo
     g_snaps.clear();
     if (!g_snap || !g_d3d.gbuf_tex)
         return;
-    struct Ch { float feet[3], lift; };
+    struct Ch { float feet[3], lift; bool boat; };
     std::vector<Ch> ch;
     std::vector<int> of(g_casts.size(), -1);
     auto origin = [&](size_t k, float o[3]) {           // object origin, world
@@ -793,8 +847,9 @@ static void ground_snap(std::vector<Replay> &items, const float P[16], const flo
                 if (d < bd && o[2] > ch[c].feet[2] - 0.5f && o[2] < ch[c].feet[2] + 3)
                     bd = d, best = (int)c;
             }
-            if (pass == 2 && best < 0) {
-                ch.push_back({{o[0], o[1], o[2]}, 0});
+            bool boat = pass == 1 && g_casts[k].name && !strncmp(g_casts[k].name, "propship", 8);
+            if ((pass == 2 || boat) && best < 0) {
+                ch.push_back({{o[0], o[1], o[2]}, 0, boat});
                 best = (int)ch.size() - 1;
             } else if (pass == 2 && o[2] < ch[best].feet[2]) {
                 memcpy(ch[best].feet, o, sizeof o);
@@ -829,10 +884,44 @@ static void ground_snap(std::vector<Replay> &items, const float P[16], const flo
                 hit = &h;
         }
         c.lift = hit ? c.feet[2] - hit->z : 0;
-        c.lift = c.lift < 0.05f ? 0 : c.lift > 3 ? 3 : c.lift;
+        float lmax = c.boat ? 30.0f : 3.0f;
+        c.lift = c.lift < 0.05f ? 0 : c.lift > lmax ? lmax : c.lift;
+        if (c.boat) {
+            // A boat keeps its depth (smoothed) while none is read: off-screen (the engine still draws it near the edge),
+            // or the hull covering the box. One never measured takes the last boat's.
+            struct BoatMem { float x, y, lift; DWORD frame; };
+            static std::vector<BoatMem> mem;
+            static float last_lift = -1;
+            for (size_t i = 0; i < mem.size();)
+                if (g_d3d.frame - mem[i].frame > 600)
+                    mem.erase(mem.begin() + i);
+                else
+                    i++;
+            BoatMem *m = nullptr;
+            float bd2 = 9;                              // it sails at most a few units between two frames
+            for (BoatMem &b : mem) {
+                float dx = b.x - c.feet[0], dy = b.y - c.feet[1], d2 = dx * dx + dy * dy;
+                if (d2 < bd2)
+                    bd2 = d2, m = &b;
+            }
+            if (hit) {
+                if (m)
+                    m->lift += (c.lift - m->lift) * 0.15f;
+                else
+                    mem.push_back({c.feet[0], c.feet[1], c.lift, g_d3d.frame}), m = &mem.back();
+                if (m->lift > 0.5f)                     // a boat in open water (not one at the pier)
+                    last_lift = m->lift;
+            } else if (!m && last_lift >= 0) {
+                mem.push_back({c.feet[0], c.feet[1], last_lift, g_d3d.frame}), m = &mem.back();
+            }
+            if (m) {
+                m->x = c.feet[0], m->y = c.feet[1], m->frame = g_d3d.frame;
+                c.lift = m->lift;
+            }
+        }
         if (log)
-            port_log("shadow snap: feet %.2f %.2f %.2f, ground %s%.2f (%d samples, z %.2f..%.2f, nearest %.2f), lift %.2f\n",
-                     c.feet[0], c.feet[1], c.feet[2], hit ? "" : "none ", hit ? hit->z : 0, hit ? hit->n : 0,
+            port_log("shadow snap: %s feet %.2f %.2f %.2f, ground %s%.2f (%d samples, z %.2f..%.2f, nearest %.2f), lift %.2f\n",
+                     c.boat ? "boat" : "character", c.feet[0], c.feet[1], c.feet[2], hit ? "" : "none ", hit ? hit->z : 0, hit ? hit->n : 0,
                      hit ? hit->zmin : 0, hit ? hit->zmax : 0, hit ? hit->dnear : 0, c.lift);
         if (rq.size() >= GMAX)
             continue;
@@ -845,7 +934,7 @@ static void ground_snap(std::vector<Replay> &items, const float P[16], const flo
             continue;
         float px = (cl[0] / cl[3] * 0.5f + 0.5f) * W, py = (0.5f - cl[1] / cl[3] * 0.5f) * H;
         float half = fabsf(P[0]) * W * 0.5f / cl[3];    // pixels per world unit at the feet
-        half = half < 4 ? 4 : half > GBOX / 2 ? GBOX / 2 : half;
+        half = c.boat ? GBOX / 2 : half < 4 ? 4 : half > 32 ? 32 : half;   // a boat: the water around its hull
         int x0 = (int)(px - half), y0 = (int)(py - half), x1 = x0 + (int)(2 * half), y1 = y0 + (int)(2 * half);
         x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0, x1 = x1 > W ? W : x1, y1 = y1 > H ? H : y1;
         if (x1 - x0 < 2 || y1 - y0 < 2)
@@ -854,6 +943,7 @@ static void ground_snap(std::vector<Replay> &items, const float P[16], const flo
         memcpy(q.feet, c.feet, sizeof q.feet);
         q.x0 = x0, q.y0 = y0, q.w = x1 - x0, q.h = y1 - y0;
         q.sx = px, q.sy = py;
+        q.boat = c.boat;
         memcpy(q.P, P, sizeof q.P);
         memcpy(q.Rinv, Rinv, sizeof q.Rinv);
         D3D11_BOX box = {(UINT)x0, (UINT)y0, 0, (UINT)x1, (UINT)y1, 1};
@@ -872,8 +962,8 @@ static void ground_snap(std::vector<Replay> &items, const float P[16], const flo
         vl = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
         dn = vl > 1e-4f ? (v[0] * up[0] + v[1] * up[1] + v[2] * up[2]) / (vl * ul) : 0;   // ray . up (< 0: down)
         bool ray = dn < -0.03f;                         // a low camera moves it further back (up to 25 units); level: down
-        float d = ray ? ch[c].lift / -dn : ch[c].lift;
-        d = d > 25 ? 25 : d;
+        float d = ray ? ch[c].lift / -dn : ch[c].lift, dmax = ch[c].boat ? 60.0f : 25.0f;
+        d = d > dmax ? dmax : d;
         for (int r = 0; r < 3; r++)
             move[c][r] = ray ? d * v[r] / vl : -d * up[r] / ul;
         if (log && ch[c].lift > 0)
@@ -1223,6 +1313,16 @@ void d3d_shadow_apply()
         }
         ++it;
     }
+    if (have_r && g_late_frame == g_d3d.frame - 1)      // last frame's late casters at their world placement
+        for (Cached &e : g_late) {
+            Replay r = {&e.vs, &e.layout, e.bufs, e.strd, e.offs, e.topo, 0, e.count, e.consts.data(),
+                        e.tex0, e.aref, e.ib};
+            mul4(R, e.M, r.ov);
+            r.cached = &e;
+            items.push_back(r);
+            if (!e.ib)
+                extra += e.count;
+        }
     if (have_r)
         ground_snap(items, P, R, Rinv, g_diag_once);
     if (g_diag_once) {                                  // [diagnostic] F12 capture (d3d_core.cpp): this frame's sun

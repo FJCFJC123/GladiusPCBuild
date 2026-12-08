@@ -156,6 +156,7 @@ struct D3DState {
     float soft_range;              // [video] SoftRange: view-depth distance of the fade
     float show_depth;              // [debug] ShowDepth=scale: final pass shows the G-buffer depth (0 = off)
     bool in_fx;                    // inside the engine's 3D particle renderer (fx_Render): soft-particle candidates
+    bool water_draw;               // this draw is a water surface: G-buffer depth though blended (sun shadows land on it)
     // live toggles (window hotkeys F4-F9, state in the title bar): ini sets the start value
     bool ssao;                     // [video] SSAO (F6)
     bool shadows;                  // [video] Shadows (F5)
