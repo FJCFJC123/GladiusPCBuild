@@ -756,6 +756,7 @@ static std::vector<GroundReq> g_greq[2];
 static int g_gcur;
 struct GroundHit { float x, y, z; DWORD frame; int n; float zmin, zmax, dnear; };   // visible ground under a character's feet
 static std::vector<GroundHit> g_ground;
+static std::vector<std::array<float, 3>> g_anchors;     // this frame's characters: ground under them (world)
 
 void d3d_shadow_snap_toggle()
 {
@@ -824,6 +825,7 @@ static void ground_snap(std::vector<Replay> &items, const float P[16], const flo
         else
             i++;
     g_snaps.clear();
+    g_anchors.clear();
     if (!g_snap || !g_d3d.gbuf_tex)
         return;
     struct Ch { float feet[3], lift; bool boat; };
@@ -918,6 +920,8 @@ static void ground_snap(std::vector<Replay> &items, const float P[16], const flo
                 m->x = c.feet[0], m->y = c.feet[1], m->frame = g_d3d.frame;
                 c.lift = m->lift;
             }
+        } else {
+            g_anchors.push_back({c.feet[0], c.feet[1], c.feet[2] - c.lift});
         }
         if (log)
             port_log("shadow snap: %s feet %.2f %.2f %.2f, ground %s%.2f (%d samples, z %.2f..%.2f, nearest %.2f), lift %.2f\n",
@@ -1313,6 +1317,7 @@ void d3d_shadow_apply()
         }
         ++it;
     }
+    size_t late_begin = items.size();
     if (have_r && g_late_frame == g_d3d.frame - 1)      // last frame's late casters at their world placement
         for (Cached &e : g_late) {
             Replay r = {&e.vs, &e.layout, e.bufs, e.strd, e.offs, e.topo, 0, e.count, e.consts.data(),
@@ -1323,6 +1328,8 @@ void d3d_shadow_apply()
             if (!e.ib)
                 extra += e.count;
         }
+    size_t late_end = items.size();
+    bool diag_frame = g_diag_once;
     if (have_r)
         ground_snap(items, P, R, Rinv, g_diag_once);
     if (g_diag_once) {                                  // [diagnostic] F12 capture (d3d_core.cpp): this frame's sun
@@ -1387,6 +1394,40 @@ void d3d_shadow_apply()
             float c = sqrtf(1 - smin * smin);
             for (int k = 0; k < 3; k++)
                 D[k] = (hl > 1e-6f ? h[k] / hl * c : 0) - g_up[k] * smin;
+        }
+    }
+    // Late casters (the world map's circling birds) cast straight down, not along the sun: sheared so that each point's
+    // sun shadow lands under it, on the ground of the nearest character (the dervish they circle over). Height is kept,
+    // so the depth test is unchanged.
+    if (have_r) {
+        float down = -(D[0] * g_up[0] + D[1] * g_up[1] + D[2] * g_up[2]);
+        for (size_t i = late_begin; i < late_end && down > 0.1f; i++) {
+            const float *M = items[i].cached->M;
+            const std::array<float, 3> *a = nullptr;
+            float bd2 = 900;                            // within 30 units
+            for (const auto &an : g_anchors) {
+                float dx = an[0] - M[3], dy = an[1] - M[7], d2 = dx * dx + dy * dy;
+                if (d2 < bd2 && an[2] < M[11])
+                    bd2 = d2, a = &an;
+            }
+            if (!a)
+                continue;
+            float gp[3], k[3], gu = 0;                  // ground point (view), shear direction
+            for (int r = 0; r < 3; r++)
+                gp[r] = R[r * 4] * (*a)[0] + R[r * 4 + 1] * (*a)[1] + R[r * 4 + 2] * (*a)[2] + R[r * 4 + 3];
+            for (int r = 0; r < 3; r++)
+                k[r] = g_up[r] + D[r] / down, gu += gp[r] * g_up[r];
+            // p - ((p - gp) . up) k: shifted along the ground by its height, so p + t D meets the ground under p
+            float S[16] = {1 - k[0] * g_up[0], -k[0] * g_up[1], -k[0] * g_up[2], k[0] * gu,
+                           -k[1] * g_up[0], 1 - k[1] * g_up[1], -k[1] * g_up[2], k[1] * gu,
+                           -k[2] * g_up[0], -k[2] * g_up[1], 1 - k[2] * g_up[2], k[2] * gu,
+                           0, 0, 0, 1};
+            float o[16];
+            mul4(S, items[i].ov, o);
+            memcpy(items[i].ov, o, sizeof o);
+            if (diag_frame)
+                port_log("shadow late: '%s' at %.2f %.2f %.2f straight down onto ground %.2f (anchor %.2f %.2f)\n",
+                         items[i].cached->name.c_str(), M[3], M[7], M[11], (*a)[2], (*a)[0], (*a)[1]);
         }
     }
     // Stable shadow map: light axes from world up (no roll), the visible slice enclosed by a sphere (constant size), its
