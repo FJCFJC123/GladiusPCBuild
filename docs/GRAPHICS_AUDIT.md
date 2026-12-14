@@ -56,7 +56,7 @@ A raw E8/E9 search followed by x86 decoding from aligned padding boundaries foun
 
 The D3DX destinations are D3DXMatrixTranspose and D3DXLoadSurfaceFromSurface. Transfers to XGRPH include short helper thunks. This scan does not count internal library calls. The initial Ghidra references exposed only 237 direct calls from .text to the D3D targets surveyed. Even the later linear scan can mistake data for instructions or miss valid paths after a decode failure.
 
-All 88 table entries appear in the D3D candidates. The extra destination 002AE8D0 returns one and pops four bytes. At 001EE1A5 the caller passes zero and stores EAX at object +0x760. Its provisional name D3D_ReturnOnePop4 describes the observation only.
+All 88 table entries appear in the D3D candidates. The extra destination 002AE8D0 returns one and pops four bytes. At 001EE1A5 the caller passes zero and stores EAX at object +0x760. The [deferred-state investigation](DEFERRED_STATE.md) identifies this as Direct3DCreate8 using neighboring adapter functions and a library comparison.
 
 ## Device and notification paths
 
