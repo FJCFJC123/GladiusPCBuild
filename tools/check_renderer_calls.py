@@ -1,4 +1,4 @@
-"""Verify the direct x86 calls in docs/XBE_RENDERER_MAP.md against a supplied XBE."""
+"""Verify the direct x86 calls in the renderer and shader maps against a supplied XBE."""
 import argparse
 import hashlib
 import struct
@@ -25,6 +25,34 @@ CALLS = {
     0x0021A907: 0x001EF330,
     0x00211215: 0x002AD9D0,
     0x0021A91B: 0x002AD9D0,
+    # Shader records, resident programs, variant selection and splicing.
+    0x001EEF54: 0x001EEC90,
+    0x001EEEEC: 0x0020E360,
+    0x001EEF00: 0x0020F140,
+    0x0020AE6A: 0x002A7800,
+    0x0020AE7E: 0x002A7800,
+    0x0020AE92: 0x002A7800,
+    0x0020D985: 0x002A7800,
+    0x0020D990: 0x002A6D20,
+    0x0020D9E0: 0x002A7800,
+    0x0020E3DA: 0x0020D960,
+    0x0020E3ED: 0x0020D960,
+    0x0020E40A: 0x0020D960,
+    0x0020E609: 0x002F0E17,
+    0x0020E617: 0x002A7800,
+    0x0020E62C: 0x002A6D20,
+    0x0020E640: 0x0020D960,
+    # D3D shader creation, packet generation and optional XG optimizer.
+    0x002A705E: 0x002A6F20,
+    0x002A70CE: 0x002A6D80,
+    0x002A7118: 0x002A6CB0,
+    0x002A7133: 0x002A6F20,
+    0x002A77BC: 0x002A6C00,
+    0x002A7857: 0x002A6CB0,
+    0x002A7C1D: 0x002A6AB0,
+    0x002F0ED6: 0x002EA4B5,
+    0x002F0EFF: 0x002EBA46,
+    0x002F0F0B: 0x002F0086,
 }
 
 

@@ -2,7 +2,7 @@
 
 Static analysis of `default.xbe` in Ghidra, x86 little-endian, against GladiusPCBuild `8541760`. Addresses are XBE virtual addresses. Verify the input hash and calling conventions before using them in a build. All eleven labels are descriptive working names for previously unnamed functions (FUN_ plus the address). No runtime change is implied.
 
-The local XBE has SHA-256 `ffa7da6f4a8b9015e6509c29775b08a3f0a70ea4695b7eb12bf9f4dcd8c22064`. From the repository root, run `python tools/check_renderer_calls.py path/to/default.xbe`. This checks the destinations of 17 direct calls. It cannot validate virtual dispatch, function signatures or pass semantics.
+The local XBE has SHA-256 `ffa7da6f4a8b9015e6509c29775b08a3f0a70ea4695b7eb12bf9f4dcd8c22064`. From the repository root, run `python tools/check_renderer_calls.py path/to/default.xbe`. This checks 17 submission calls and 26 [shader calls](VERTEX_PROGRAMS.md). It cannot validate virtual dispatch, function signatures or pass semantics.
 
 ## Battle unit path
 
