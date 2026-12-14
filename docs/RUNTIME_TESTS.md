@@ -51,6 +51,21 @@ See [push buffers](PUSH_BUFFERS.md). For each ring keep a generation number acro
 | PB06 | Create, begin, end, RunPushBuffer, nested execution and fixup APIs. Capture caller, resource ID, Common, capacity, Size, overflow, HRESULT, replay mode, jump destinations, fixup count and C/D/E events. | Establish reachability independently per API. Check return links, overflow and applied patches before comparing PC stub behavior. |
 | PB07 | PC drain and decoder, including early returns. Capture parse range, rewind generation, last fully consumed offset, first unexpected header, remaining count, active program and emitted draw IDs. | Check whether any submitted words are skipped, including after a jump or call header. Compare equivalent draws even when native packet boundaries differ. |
 
+## Framebuffer and presentation tests
+
+See [framebuffers and presentation](FRAMEBUFFERS.md) for addresses and device fields.
+
+| ID | Trigger and extra fields | Decision from the trace |
+|---|---|---|
+| FB01 | Boot and mode changes. Log video flags, standard, input options, retries, final parameters and allocated surface descriptors. | Which modes, pitches and sample factors actually occur? |
+| FB02 | At both depth header writes, binds and draws, join Data to depth generation, pitch, dimensions and format. Probe 001CD5F0 and its caller. | Which aliases reach a draw and which depth writes do they consume? |
+| FB03 | On target switches record old/new color, depth, parent refs, timestamps, cached pitch and methods 0208–0214, 0290, 030C and 032C. | Does detachment preserve color and suppress depth access across restoration? |
+| FB04 | For split views, UI and resize record cache hits, Y inversion, constants BF–BD, device viewport, scissor count, exclusivity and final edges. | Where do constant-only transforms and hardware clips diverge? |
+| FB05 | Capture clear requests, target formats, viewport, rectangles, flags and packed 1D98/1D8C words. Compare untouched border pixels and stencil. | When does a full-view PC clear differ from Xbox coverage or values? |
+| FB06 | Watch writes to 004E2891 from startup. Correlate both reads with 004E22FC, CopyRects, quad inputs, swap, clear and rebind. | Is the optional pass active and which scenes depend on its output? |
+| FB07 | At scale changes and Swap record requested/effective factors, bias, flag 4000, flags before/after expansion, triangle vertices, filter, rotated addresses and restored state. | Which frames copy, flip or bypass the copy and what is sampled? |
+| FB08 | Join swap counter, callback, parity fences, waits, notification, pending flip, VBlank count and display-start address to the source frame. | Which submitted image reaches scanout and how long is it queued? |
+
 ## Shader and submission tests carried forward
 
 | ID | Trigger and extra fields | Decision from the trace |
