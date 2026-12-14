@@ -80,6 +80,19 @@ See [device and resource lifetime](RESOURCE_LIFETIME.md). Assign separate IDs to
 | RL06 | Texture pair, embedded texture and XRND cleanup across reloads. Log reset, wait, accounting, physical free and first reuse in order. Include 00215690. | Are aliases still in use on reuse and do counters balance by allocation generation? |
 | RL07 | Destruction at 002AE2B0. Capture type, high bit, private-data callbacks, distinct header/data frees and PC ownership membership. | Which backing allocations are freed by SDK, engine or parent and which headers outlive them? |
 
+## Texture upload tests
+
+See [PTTP texture loading and upload](TEXTURE_UPLOAD.md). Join archive key and entry offset to runtime name, hash, texture record, allocation generation and draw.
+
+| ID | Trigger and extra fields | Decision from the trace |
+|---|---|---|
+| TU01 | Log PFHD entries before relocation, cache lookups and insertion. Track FFFFFFFF offsets and the 28 layout mismatches through repeated scene loads. | Which resident records satisfy these lookups and can a sentinel reach a copy? |
+| TU02 | At 001797D3 and 001EC833 capture current owner, hits, header copies, input and transformed rectangles, UVs and sampler addressing. Include all 13 bounds cases. | What does the one-pixel excess mean for sampling and which parent survives reload? |
+| TU03 | Capture logical and allocated dimensions, format, levels, computed bytes, lock address, actual destination and per-level checksums after copy. | Do rounded dimensions and padding agree with the submitted texture? |
+| TU04 | Compare Xbox level range, sampler LOD, derivatives and PC resource descriptors during distant draws. Include the smallest BC levels. | Are omitted levels selected and does output change at distance? |
+| TU05 | Trace 001EC880 and 001EC960 through wildcard lookup, pending flags, raw input, alpha classification and source release. | Which sources bypass the bundle cache and what formats actually reach this path? |
+| TU06 | Capture all four XG swizzle helpers with caller, source and destination layouts, pitches, extents and next consumer. | Which D3DX or indirect conversions execute during gameplay? |
+
 ## Shader and submission tests carried forward
 
 | ID | Trigger and extra fields | Decision from the trace |
