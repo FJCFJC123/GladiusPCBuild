@@ -1,0 +1,44 @@
+# Renderer runtime test register
+
+All rows below are **pending**. This is a capture plan for a later logging campaign. No hooks or logging changes are installed by this pass. Add IDs as further subsystems are mapped. Keep the original-XBE and PC results separate for each ID.
+
+## Evidence shared by every test
+
+Record build hashes, branch revision, instrumentation version, source (original XBE, PC port or derived replay), scene, run ID, frame, thread, monotonic event number, draw ID, caller VA and stage where applicable. Within one run, assign a resource lifetime ID on creation or first sight and increment its generation on reuse or content change. Track source asset identity when available. Raw pointers are local to a run.
+
+Record state changes and skipped commands in order. At each draw link the last effective bindings, shader versions, constants, vertex declaration, targets and dirty flags before and after resolution. Preserve raw words alongside decoded values. Keep a dictionary of repeated definitions and matrices, with full values on first sight and changes. Record lost events, unsupported probes and sequence gaps. Mark affected intervals inconclusive.
+
+For the original, correlate API events with final submitted method words, including computed headers and replay. For PC, capture replacement entry arguments and the actual draw-time resources, samplers, shader IDs and constant buffers. Replaced Xbox routines may never execute on PC. If only PC evidence is available, leave the original side open. Pair captures using scene, pass, asset, geometry and draw order, then check context manually where draws diverge.
+
+## Texture tests
+
+See [texture state](TEXTURE_STATE.md) for field definitions and instruction addresses.
+
+| ID | Trigger and extra fields | Decision from the trace |
+| --- | --- | --- |
+| TX01 | 001EF07A and 001EF0C5 before comparisons, including skipped commands. Record stage cache, candidate, object +74, context +CE4, Data, Format, Size and content generation. | Identify the alternate resource. Find same-pointer content changes and whether the next draw sees them. |
+| TX02 | 002AA4C0, 002A8770 and draw. Record old/new objects, references, descriptor +0C, cached +770, dirty word, 1B00/04/0C/10/1C per stage and 1E70. Include null, rebind, switches and codes 2A–31. | Compare effective dimensions and modes with the last full bind. Determine whether SwitchTexture ever needs different Size or stage flags. |
+| TX03 | Creation, level query and upload. Keep raw container words, requested level, actual dimensions, pitch, slice, data extent and PC upload strides. Include tiny compressed mips and padded rows. | Compare 002A8F40, 002A8FB0 and 002B32C0 results at the same level. Establish which values reach the upload. |
+| TX04 | 002B3540, 002B37C0 and 002B3860. Record face, level, rect or box, flags, base-relative offset, depth, returned pitches and lock/unlock generation. | Check 128-byte face alignment, shrinking depth, partial regions and whether later draws consume updated data. |
+| TX05 | 002B60E0. Snapshot slots 0–12 and 28, WRAP, device +964, cached control and emitted 1B08/0C/14. Include negative bias, anisotropy, bump and disabled stages. | Reconcile signed quantization, filter lookup and enabled control with the effective PC sampler. |
+| TX06 | 002A5B00 or equivalent inline writes. Include selected input, slot 28, device +94C, 1964, 03C0 group, declaration and actual PC coordinate source. | Distinguish supplied and generated coordinates. Check whether a stubbed setter affects a draw. |
+| TX07 | 002B64B0 entry and stage loop. Record early-exit fields, slots 21/28, input widths, dispatch key, source matrix, 0420 and 06C0 payloads. Count unexpected keys separately. | Compare all 16 lanes per enabled stage with texture_matrices.csv. Check projected output and whether disabled or skipped paths retain stale state. |
+
+## Shader and submission tests carried forward
+
+| ID | Trigger and extra fields | Decision from the trace |
+| --- | --- | --- |
+| VS01 | Load, select and draw. Record variant, slot, previous/new hash, selected address and PC shader ID. | Does a changed slot reach a draw without reselection and with an older ID? |
+| VS02 | Splice at 0020E609. Record ordered fragment identities, flags, full output hash and selected ID. | Do distinct suffixes with a common first fragment resolve to one effective shader? |
+| PS01 | 0020F140, 002AEE50, 002AF290 and 002AF490. Record cache key, definition contents, logical constant ranges, raw floats, rounding mode, packed bytes, mapping words and 181C. | Compare repeated selectors, index zero and indices above seven with values actually consumed on PC. |
+| PS02 | Null to bound, bound to bound and bound to null. Include slots 22–27, device +780 through +78C, methods 1B68/1BA8/1BE8, 0288, 1E70 and 1E78. | Verify bump stage reassignment and explicit final input transitions across the next draw. |
+| FF01 | Fixed function, point sprites and missing textures. Record slot 118, stage slots 12–20, input availability, operation targets, 1E60, combiner groups and 03B8. | Determine which operations execute and whether missing textures or specular changes alter the effective output. |
+| DS01 | Deferred dispatcher and draw. Record dirty word on entry, after combiner return, on exit and at next draw, plus executed consumers. | Reconcile re-dirtied state and packet order with [deferred state](DEFERRED_STATE.md). |
+
+See [vertex programs](VERTEX_PROGRAMS.md) and [pixel state](PIXEL_STATE.md) for the existing hypotheses.
+
+## Campaign coverage and reporting
+
+Exercise startup and menus, character equipment changes, arena loads, a battle with effects, movie playback, scene transitions and a repeated load. Use consistent inputs and save points where possible. Tag observed asset classes and special cases. Do not assume a scene exercises a particular feature.
+
+For each ID and source report trigger count, complete draw correlations, distinct cases, missing fields, dropped intervals, first representative event and first discrepancy. Use **unseen** for zero hits, **partial** for incomplete evidence, **matched** for checked cases and **diverged** for a reproducible difference. A divergence needs visual or downstream evidence before classification as a defect. Keep raw traces local and publish only summarized findings.
