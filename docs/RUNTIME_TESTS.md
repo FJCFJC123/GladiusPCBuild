@@ -37,6 +37,20 @@ See [geometry buffers](GEOMETRY_BUFFERS.md). Capture upload events before the fi
 | VB05 | 002B73D0 and VB/UP transitions. Record first offset, copy runs, input stride, 1818 payload hash, indexed gather and subsequent 1760 writes. Count hits on 002AD7F0 and 002AD930 separately. | Check packed attributes and restoration of VB state on the next draw. Mark missing paths unseen. |
 | VB06 | Lock, wait, fence and 00219BE0 teardown. Track Common, lock flags, timestamps, 1710, wait mode, fence ID, last draw, free and subsequent address reuse. | Verify synchronization and content invalidation across reloads. Distinguish recycled addresses from the same resource. |
 
+## Push buffer and GPU progress tests
+
+See [push buffers](PUSH_BUFFERS.md). For each ring keep a generation number across wraps. Record CPU reservation and commit, channel publication, observed read position and completion as separate events. Keep raw headers, subchannel, method, payload count and increment mode. Join to VB04–VB06 where relevant.
+
+| ID | Trigger and extra fields | Decision from the trace |
+| --- | --- | --- |
+| PB01 | Five fixed writers at 001C25F0 through 001C2C70. Capture caller, layout key, color, declaration, primitive, 1818 count, payload hash and committed size. | Check the 11, 15 and 23 word packets and resulting PC vertex counts and topology. Attribute each writer to a scene or mark unseen. |
+| PB02 | Variable begin, end and restart at 001C2340, 001C24E0 and 001C25C0. Record requested count, layout width, remaining counter, header and payload offsets, computed count and draw ID. | Reassemble split batches. Compare payload length to stride and detect skipped, duplicate or incomplete primitives. |
+| PB03 | Cursor changes at 002C5670, reserve slow path, wrap and 002ABEE8. Capture configured sizes, bounds, request, selected cursor, channel PUT/GET, direct constant writes and segment history. | Account for submitted intervals across wraps. Separate direct writers from API pairs and recording redirection. |
+| PB04 | SetFence and draw exit. Capture time, flags, packet offset, device flags 800/1000, history indices, kick and completed time. | Confirm which active draws defer insertion and whether completion precedes reuse. Correlate with VB06. |
+| PB05 | BlockOnTime and 002B4410. Capture target, mode, both distances, callback address and mode, patch words before and after, notification value, event identity, wake and elapsed time. | Separate early return, polling and event wait. Match case 5 to the actual event and count callbacks 6/7. |
+| PB06 | Create, begin, end, RunPushBuffer, nested execution and fixup APIs. Capture caller, resource ID, Common, capacity, Size, overflow, HRESULT, replay mode, jump destinations, fixup count and C/D/E events. | Establish reachability independently per API. Check return links, overflow and applied patches before comparing PC stub behavior. |
+| PB07 | PC drain and decoder, including early returns. Capture parse range, rewind generation, last fully consumed offset, first unexpected header, remaining count, active program and emitted draw IDs. | Check whether any submitted words are skipped, including after a jump or call header. Compare equivalent draws even when native packet boundaries differ. |
+
 ## Shader and submission tests carried forward
 
 | ID | Trigger and extra fields | Decision from the trace |
