@@ -2,6 +2,8 @@
 
 Follow-up to [the graphics audit](GRAPHICS_AUDIT.md). Addresses refer to the unmodified build 5558 XBE. The evidence comes from instructions, call sites, state tables and a local comparison with build 5849 libraries. No replacement code is installed.
 
+See [pixel programs and combiners](PIXEL_STATE.md) for the operation tables, constant destinations and bump replay across shader changes.
+
 ## The order matters
 
 Writing a render state can update cached values and set dirty bits without submitting a packet. Four paths call the shared dispatcher at `002B71B0`.
