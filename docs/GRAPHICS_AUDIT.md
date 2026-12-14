@@ -101,7 +101,7 @@ The broader packet search only tests the encoding of possible immediate stores. 
 
 ## Remaining verification
 
-[Texture state](TEXTURE_STATE.md) covers binding, layout, sampler packets and matrix routing. Track outstanding draw-time questions in the [runtime test register](RUNTIME_TESTS.md).
+[Geometry buffers](GEOMETRY_BUFFERS.md) follows XRND resources through registration, stream selection, indexed draws and release. [Texture state](TEXTURE_STATE.md) covers binding, layout, sampler packets and matrix routing. Track outstanding draw-time questions in the [runtime test register](RUNTIME_TESTS.md).
 
 - Reconcile Ghidra function definitions with the 23 bookmarked starts. Trace reachability for repeated dispatchers and unlabelled library code. Compare indirect targets with the actual initialized tables.
 - For each state, follow deferred bits to their consumers. Check resource lifetime, texture and surface layouts, locks, stream state, shader constants and draw submission. Follow the two D3DX destinations and classify XGRPH helpers, including shader assembly and swizzling.

@@ -24,6 +24,19 @@ See [texture state](TEXTURE_STATE.md) for field definitions and instruction addr
 | TX06 | 002A5B00 or equivalent inline writes. Include selected input, slot 28, device +94C, 1964, 03C0 group, declaration and actual PC coordinate source. | Distinguish supplied and generated coordinates. Check whether a stubbed setter affects a draw. |
 | TX07 | 002B64B0 entry and stage loop. Record early-exit fields, slots 21/28, input widths, dispatch key, source matrix, 0420 and 06C0 payloads. Count unexpected keys separately. | Compare all 16 lanes per enabled stage with texture_matrices.csv. Check projected output and whether disabled or skipped paths retain stale state. |
 
+## Geometry buffer tests
+
+See [geometry buffers](GEOMETRY_BUFFERS.md). Capture upload events before the first rendered frame and keep lifetime IDs across scene transitions.
+
+| ID | Trigger and extra fields | Decision from the trace |
+| --- | --- | --- |
+| VB01 | 002199D9 before fixups, 0021948C, 00219494 and copy completion. Record archive hash key, block and entry offsets, sentinel, source hash, count, stride, physical allocation, registered Data and post-copy hash. | Join stored XRND streams to live resources. Distinguish new uploads, reused headers and alternate constructors. |
+| VB02 | 001EF5E0, stream zero comparisons near 002111C7 and 0021A8E7, SetStreamSource and reset 002198B0. Track entry chain, old and requested pointers, strides, offsets, generations, skipped calls and dirty bits. | Check same-pointer skips and residual bindings when changing between single and paired streams. |
+| VB03 | 002B7230 and effective PC input layout. Capture all declaration words, remap bytes, base vertex, 16 stream tuples, methods 1760 and 1720 series and first/last referenced vertex offsets. | Compare effective per-attribute addresses and formats. Exercise both 28-byte layouts, 24, 32+6 and 36. Record nonzero offsets and bases. |
+| VB04 | 001EF36A, 00211215, 0021A91B and final submission. Save primitive, ordered index hash, extrema, count, cursor alignment, 17FC/1800/1808 boundaries, PC cache decision and expanded topology hash. | Reconstruct the original sequence across splits. Compare winding and degenerates after expansion. Include odd tails and large draws. |
+| VB05 | 002B73D0 and VB/UP transitions. Record first offset, copy runs, input stride, 1818 payload hash, indexed gather and subsequent 1760 writes. Count hits on 002AD7F0 and 002AD930 separately. | Check packed attributes and restoration of VB state on the next draw. Mark missing paths unseen. |
+| VB06 | Lock, wait, fence and 00219BE0 teardown. Track Common, lock flags, timestamps, 1710, wait mode, fence ID, last draw, free and subsequent address reuse. | Verify synchronization and content invalidation across reloads. Distinguish recycled addresses from the same resource. |
+
 ## Shader and submission tests carried forward
 
 | ID | Trigger and extra fields | Decision from the trace |
