@@ -1,4 +1,4 @@
-"""Verify the direct x86 calls in docs/RENDERER.md against a supplied XBE."""
+"""Verify the direct x86 calls in docs/XBE_RENDERER_MAP.md against a supplied XBE."""
 import argparse
 import hashlib
 import struct
