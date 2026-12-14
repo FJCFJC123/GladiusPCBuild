@@ -66,6 +66,20 @@ See [framebuffers and presentation](FRAMEBUFFERS.md) for addresses and device fi
 | FB07 | At scale changes and Swap record requested/effective factors, bias, flag 4000, flags before/after expansion, triangle vertices, filter, rotated addresses and restored state. | Which frames copy, flip or bypass the copy and what is sampled? |
 | FB08 | Join swap counter, callback, parity fences, waits, notification, pending flip, VBlank count and display-start address to the source frame. | Which submitted image reaches scanout and how long is it queued? |
 
+## Resource lifetime tests
+
+See [device and resource lifetime](RESOURCE_LIFETIME.md). Assign separate IDs to headers, allocations and views. Record caller-supplied storage and physical address aliases.
+
+| ID | Trigger and extra fields | Decision from the trace |
+|---|---|---|
+| RL01 | Startup, failed creation if observed, reset and shutdown. Capture device +934, output pointer, ring and record sizes, allocation results, pending flips, tile removal and cleanup order. | Which paths run and which allocations survive each transition? |
+| RL02 | Register and accounting modes 0–5. Capture call stack, header, base, original offset, format, requested and actual sizes, tags and counter deltas. Include 002155B0 and 00215490. | Which setup paths run and who owns supplied storage? |
+| RL03 | Surface creation, AddRef, Release and internal transitions. Log child and parent Common, timestamps, view range, binding and last draw. | Does a parent survive until the last public and internal uses of every view? |
+| RL04 | Texture locks at all five direct sites. Capture flags, mip, rectangle, pitch, returned offset, written range and subsequent upload. | Do nonzero origins or alias flags affect pixels consumed by a draw? |
+| RL05 | BlockUntilNotBusy and 002AC390. Record owner, binding state, wait mode, requested and completed times, wait duration and PC drain. | Which locks or frees actually wait and how does unbind order affect them? |
+| RL06 | Texture pair, embedded texture and XRND cleanup across reloads. Log reset, wait, accounting, physical free and first reuse in order. Include 00215690. | Are aliases still in use on reuse and do counters balance by allocation generation? |
+| RL07 | Destruction at 002AE2B0. Capture type, high bit, private-data callbacks, distinct header/data frees and PC ownership membership. | Which backing allocations are freed by SDK, engine or parent and which headers outlive them? |
+
 ## Shader and submission tests carried forward
 
 | ID | Trigger and extra fields | Decision from the trace |
