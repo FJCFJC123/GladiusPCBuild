@@ -120,6 +120,20 @@ See [skeletal pose and palette submission](SKINNING.md). Join skeleton generatio
 | SK06 | During equipment changes follow mount record, resolved joint, +3C and +40, point queries and final attached object transform. Include missing names and mirrored poses. | Which transform and frame drive each attachment and what happens when the named joint is absent? |
 | SK07 | Exercise camera changes, distant actors, LOD and visibility changes. Track mpCamera, culljoint, early return and first visible frame after a skip. | Do animation time, pose generation, camera and rendered geometry remain synchronized? |
 
+## Equipment and visibility tests
+
+See [equipment and visibility](VISIBILITY.md). Join the parent, equipment record, child, controller and model generations to the camera, pass, submesh and draw. Include rejected attempts.
+
+| ID | Trigger and extra fields | Decision from the trace |
+|---|---|---|
+| VI01 | Equip, swap and remove during loading. Record state +15, names, signed +16, map +1C and flags +14. | Identify unresolved mounts, deferred records and independent child draws. |
+| VI02 | Rotate and scale a rigid attachment. Record joint pose, mount matrix, instance +08 and published world and scale. | Verify multiply order and flag 4 reuse across frames. |
+| VI03 | Swap skinned attachments. Record matched and missing joints, child inverse binds, pose and skin slots before and after, inherited world and palette reads. | Check skipped writes for stale slots that reach a draw. |
+| VI04 | Move across each frustum plane. Log center source, radius, six distances, pose and draw flags, +54 around virtual +30 and rigid reject result. | Distinguish pose suppression, callback effects and sphere rejection. |
+| VI05 | Sweep in both directions and teleport across several levels. Log set, thresholds, distance, divisor, override, maximum, previous and resulting level. | Check hysteresis, clamping and any state shared across instances. |
+| VI06 | Play and reverse events 3 and 4. Record name lookup, target, +58 or +1C, model +38, LOD mask and submesh +30. | Reconstruct exclusions through submission, including rows shared across levels. |
+| VI07 | Exercise the four mixed-type assets during face changes and LOD transitions. Capture STYP index, resolved bit, selected geometry and visible output. | Compare original and reader name assignments for all 283 candidate rows. Record actual visual differences separately. |
+
 ## Shader and submission tests carried forward
 
 | ID | Trigger and extra fields | Decision from the trace |
