@@ -32,6 +32,8 @@ static void __fastcall main_menu_update(BYTE *self)
     }
     if (((int(__thiscall *)(void *, int, DWORD, int))0x74A40)((void *)0x3AD658, 0, 0x2020, 0) && list && selected_is(list, "Quit")) {
         port_log("quit (main menu)\n");
+        void port_playtime_flush();
+        port_playtime_flush();
         ExitProcess(0);
     }
     ((void(__thiscall *)(void *))0xFE250)(self);

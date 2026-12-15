@@ -194,6 +194,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         if (wp == VK_ESCAPE && !(lp & 0x40000000)) {   // keyboard-only quit (not a controller button), confirmed
             if (MessageBoxA(h, "Quit Gladius?", "Gladius", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES) {
                 port_log("quit (Esc)\n");
+                port_playtime_flush();
                 ExitProcess(0);
             }
             return 0;
@@ -262,6 +263,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         break;
     case WM_CLOSE:
         port_log("window closed - exiting\n");
+        port_playtime_flush();
         ExitProcess(0);
     }
     return DefWindowProcA(h, msg, wp, lp);
@@ -1114,13 +1116,14 @@ void d3d_present()
     static LARGE_INTEGER qpf, prev_end;
     static double cpu_sum, cpu_max, pres_sum, pres_max;
     static DWORD draw_sum, draw_max, timed;
-    static int perf_log = -1;
+    static int perf_log = -1, title_stats;
     if (!qpf.QuadPart) {
         QueryPerformanceFrequency(&qpf);
         char ini[MAX_PATH];
         GetModuleFileNameA(nullptr, ini, MAX_PATH);
         strcpy(strrchr(ini, 0x5C) + 1, port_ini_name());
         perf_log = GetPrivateProfileIntA("debug", "PerfLog", 0, ini);
+        title_stats = GetPrivateProfileIntA("video", "TitleStats", 0, ini);
     }
     LARGE_INTEGER t0, t1;
     QueryPerformanceCounter(&t0);
@@ -1180,26 +1183,40 @@ void d3d_present()
     static DWORD last_tick, last_frame;
     DWORD now = GetTickCount();
     if (now - last_tick >= 500 && timed) {
-        char title[384];
+        // "Gladius - played 12h 05m - 60 fps || F4 HD on"; [video] TitleStats=1 adds the frame counter, cpu /
+        // present times and draw counts (always in the perf log)
+        char stats[192], keys[128], title[384];
+        double fps = (g_d3d.frame - last_frame) * 1000.0 / (now - last_tick);
+        _snprintf(stats, sizeof stats, "frame %u - %.0f fps | cpu %.1f ms (max %.1f) | present %.1f ms (max %.1f) | draws %u (max %u)",
+                  g_d3d.frame, fps, cpu_sum / timed, cpu_max, pres_sum / timed, pres_max, draw_sum / timed, draw_max);
+        stats[sizeof stats - 1] = 0;
 #if PORT_RELEASE                                        // release: F4 (HD textures) is its only key
-        _snprintf(title, sizeof title,
-                  "Gladius - frame %u - %.0f fps | cpu %.1f ms (max %.1f) | present %.1f ms (max %.1f) | draws %u (max %u)"
-                  " || F4 HD %s",
-                  g_d3d.frame, (g_d3d.frame - last_frame) * 1000.0 / (now - last_tick), cpu_sum / timed, cpu_max,
-                  pres_sum / timed, pres_max, draw_sum / timed, draw_max, g_d3d.hd_textures ? "on" : "off");
+        _snprintf(keys, sizeof keys, "F4 HD %s", g_d3d.hd_textures ? "on" : "off");
 #else
-        _snprintf(title, sizeof title,
-                  "Gladius - frame %u - %.0f fps | cpu %.1f ms (max %.1f) | present %.1f ms (max %.1f) | draws %u (max %u)"
-                  " || F4 HD %s  F5 shadows %s  F6 AO %s  F7 soft %s  F8 light %s  F9 AA %s",
-                  g_d3d.frame, (g_d3d.frame - last_frame) * 1000.0 / (now - last_tick), cpu_sum / timed, cpu_max,
-                  pres_sum / timed, pres_max, draw_sum / timed, draw_max, g_d3d.hd_textures ? "on" : "off",
-                  g_d3d.shadows ? "on" : "off", g_d3d.ssao ? "on" : "off", g_d3d.soft_particles ? "on" : "off",
-                  g_d3d.pixel_lighting ? "pixel" : "vertex", aa_name());
+        _snprintf(keys, sizeof keys, "F4 HD %s  F5 shadows %s  F6 AO %s  F7 soft %s  F8 light %s  F9 AA %s",
+                  g_d3d.hd_textures ? "on" : "off", g_d3d.shadows ? "on" : "off", g_d3d.ssao ? "on" : "off",
+                  g_d3d.soft_particles ? "on" : "off", g_d3d.pixel_lighting ? "pixel" : "vertex", aa_name());
 #endif
+        keys[sizeof keys - 1] = 0;
+        char shown[192];
+        if (title_stats > 0) _snprintf(shown, sizeof shown, "%s", stats);
+        else _snprintf(shown, sizeof shown, "%.0f fps", fps);
+        shown[sizeof shown - 1] = 0;
+        const char *pt = port_playtime_title();
+        const wchar_t *prefix = port_savestate_title_prefix();   // "Gladius | Save State v  Load State v | " (not editor)
+        _snprintf(title, sizeof title, "%s%s%s%s || %s", prefix ? "" : "Gladius - ", pt ? pt : "", pt ? " - " : "", shown, keys);
         title[sizeof title - 1] = 0;
-        SetWindowTextA(g_d3d.hwnd, title);
+        if (const char *st = port_savestate_status()) {   // savestate result ("Saved slot 3") for a few seconds
+            size_t len = strlen(title);
+            _snprintf(title + len, sizeof title - len, " || %s", st);
+            title[sizeof title - 1] = 0;
+        }
+        wchar_t wtitle[512];                            // game name + savestate labels lead the title (hover: slot lists)
+        int at = prefix ? _snwprintf(wtitle, 128, L"%s", prefix) : 0;
+        MultiByteToWideChar(CP_ACP, 0, title, -1, wtitle + at, 512 - at);
+        SetWindowTextW(g_d3d.hwnd, wtitle);
         if (perf_log > 0)
-            port_log("perf: %s\n", title + 10);
+            port_log("perf: %s || %s\n", stats, keys);
         last_tick = now;
         last_frame = g_d3d.frame;
         cpu_sum = cpu_max = pres_sum = pres_max = 0;

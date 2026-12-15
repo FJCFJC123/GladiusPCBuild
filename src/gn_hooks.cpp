@@ -456,6 +456,8 @@ static void __cdecl pad_poll_hook()
     port_editor_frame();
     void port_discord_frame(int stateId, int sub);      // discord.cpp: Rich Presence
     port_discord_frame(stateId, sub);
+    void port_playtime_frame(int stateId);              // playtime.cpp: time played (after discord: its mode)
+    port_playtime_frame(stateId);
 }
 
 // Load gladiusnet.dll from next to gladius.exe and check its ABI; any mismatch means the game runs offline.
