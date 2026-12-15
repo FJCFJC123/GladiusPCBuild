@@ -101,6 +101,8 @@ The broader packet search only tests the encoding of possible immediate stores. 
 
 ## Remaining verification
 
+[Particle systems and visual effects](EFFECTS.md) compares compiled definitions with text sources and follows emitters, attachment, clocks, cameras, inline geometry and material state. See the [effects function index](EFFECT_FUNCTIONS.md).
+
 [Joint shadows and reflections](SHADOWS.md) traces model attributes, joint pairs, inline geometry, pixel program generation, texture projection and off-screen target switches.
 
 [Lighting and fog](LIGHTING.md) traces scene settings, volumes, shader constants, environment coordinates and world-map transitions.
