@@ -134,6 +134,21 @@ See [equipment and visibility](VISIBILITY.md). Join the parent, equipment record
 | VI06 | Play and reverse events 3 and 4. Record name lookup, target, +58 or +1C, model +38, LOD mask and submesh +30. | Reconstruct exclusions through submission, including rows shared across levels. |
 | VI07 | Exercise the four mixed-type assets during face changes and LOD transitions. Capture STYP index, resolved bit, selected geometry and visible output. | Compare original and reader name assignments for all 283 candidate rows. Record actual visual differences separately. |
 
+## Render queue and transparency tests
+
+See [render queue and transparency order](RENDER_QUEUE.md). Assign each flush a sequence number. Join queued entries by flush, insertion index, payload generation, pass and camera. Track rejected and skipped entries separately.
+
+| ID | Trigger and extra fields | Decision from the trace |
+|---|---|---|
+| RQ01 | Visit A-only, B-only and mixed assets. Capture immediate flag, override bit, both counts, controller and call site. | Explain direct, deferred and mixed submissions per object. |
+| RQ02 | Move camera across near and far boundaries. Capture both centers, radius, unclamped distance, scale, conversion and final key. | Separate range rejection from clamping and compare key transitions to LOD. |
+| RQ03 | Overlap draws with equal keys, including mixed types. Log entry order, head, link, replay index and final draw order. | Verify descending keys and reverse insertion ties, including bucket zero. |
+| RQ04 | Reuse models and controllers between enqueue and flush. Record world, skin generation, LOD and dynamic masks at both times. Include CB2C10B1 wing. | Determine which changes reach each replay type and check visible selection. |
+| RQ05 | Change cameras, viewport and scissor within a frame. Track all four counts, indices, matrix flags, constants and reset. | Check initialization, saturation, changed-only updates and carryover across frames. |
+| RQ06 | Visit dense geometry including AB030581 if available. Record type, accepted and rejected counts, world slots and total entries. | Distinguish per-object and per-index pressure and measure observed high-water marks. |
+| RQ07 | Alternate type 2 materials and transformed draws. Capture stream, command pointer, cache resets, blend factors, cull, depth test and write mask. | Verify state at each actual draw and after flush. |
+| RQ08 | Follow queued quads after bucket replay. Capture group order, alpha scaling, binding, inline begin result, restarts and cursor cleanup. | Verify pass order, effective blending and any retained work on failed begin. |
+
 ## Shader and submission tests carried forward
 
 | ID | Trigger and extra fields | Decision from the trace |
