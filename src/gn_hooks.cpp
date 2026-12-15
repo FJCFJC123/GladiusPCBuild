@@ -454,6 +454,8 @@ static void __cdecl pad_poll_hook()
     port_godcam_frame();
     void port_editor_frame();                           // editor.cpp: file loads for the editor window
     port_editor_frame();
+    void port_discord_frame(int stateId, int sub);      // discord.cpp: Rich Presence
+    port_discord_frame(stateId, sub);
 }
 
 // Load gladiusnet.dll from next to gladius.exe and check its ABI; any mismatch means the game runs offline.

@@ -940,6 +940,7 @@ void port_tex_replace_init(const char *ini);    // tex_replace.cpp
 void d3d_install_fx_hooks();                    // d3d_render.cpp
 void port_battle_trace_init();                  // battle_trace.cpp
 void port_battle_restart_init();                // battle_restart.cpp
+void port_discord_install();                    // discord.cpp
 void port_save_pages_init(const char *ini);     // save_pages.cpp
 void port_oldhud_init(const char *ini);         // oldhud_host.cpp
 void port_devtools_init(const char *ini);       // devtools_host.cpp
@@ -1326,6 +1327,7 @@ extern "C" __declspec(dllexport) void __stdcall port_start(const PortInfo *info)
     d3d_install_fx_hooks();                             // particle renderer bracket (d3d_render.cpp)
     port_battle_trace_init();                           // skill stage tracer (battle_trace.cpp)
     port_battle_restart_init();                         // debug menu battle restart (loading screen fix)
+    port_discord_install();                             // Discord presence: encounter loads (arena names)
     port_oldhud_init(ini);                              // [codes] OldHud: PS2 demo battle HUD (oldhud.dll)
     port_devtools_init(ini);                            // [devtools] Enabled: console / tools window (devtools.dll)
     g_dump_mode = GetPrivateProfileIntA("debug", "CrashDump", 1, ini);   // crash dump size (write_dump)

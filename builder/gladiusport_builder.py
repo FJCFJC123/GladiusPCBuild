@@ -264,6 +264,7 @@ class Builder:
         set_ini(ini, "game", "UnlockVersus", "1" if self.opt.get("unlock_versus", True) else "0")
         set_ini(ini, "game", "DevMenus", "1" if self.opt.get("dev_menus") else "0")
         set_ini(ini, "game", "UnlockArenas", "1")          # all 15 versus arenas (must match across netplay PCs)
+        set_ini(ini, "discord", "Presence", "1" if self.opt.get("discord", True) else "0")   # Discord profile status
         if (self.out / "devtools.dll").exists():            # developer tools installed
             set_ini(ini, "devtools", "Enabled", "1")
             if getattr(self, "python", None):
@@ -610,6 +611,7 @@ def cli(argv):
     ap.add_argument("--no-dev-menus", action="store_true", help="Turn the developer menus off")
     ap.add_argument("--no-unlock-versus", action="store_true", help="Versus only after story progress (retail)")
     ap.add_argument("--console", action="store_true", help="Keep a console window next to the game")
+    ap.add_argument("--no-discord", action="store_true", help="No Discord status (what you are playing on your profile)")
     ap.add_argument("--editor", action="store_true", help="Also install gladius_editor.exe (level editor)")
     ap.add_argument("--devtools", action="store_true", help="Developer tools (modders / devs, off by default): console, graphs, "
                     "script debugger (+ Python check for its source view)")
@@ -647,6 +649,7 @@ def cli(argv):
             print(f"  [{label}] {pct * 10}%", flush=True)
 
     opts = {"dev_menus": not a.no_dev_menus, "unlock_versus": not a.no_unlock_versus, "console": a.console,
+            "discord": not a.no_discord,
             "editor": a.editor, "devtools": a.devtools, "player_name": a.name, "relay": a.relay, "force_extract": a.force_extract, "preset": a.preset,
             "texture_pack": a.texture_pack, "volume": a.volume}
     if a.codes is not None:
@@ -686,6 +689,7 @@ def gui():
     v_dev = tk.BooleanVar(value=settings.get("dev_menus", True))
     v_vs = tk.BooleanVar(value=settings.get("unlock_versus", True))
     v_con = tk.BooleanVar(value=settings.get("console", False))
+    v_discord = tk.BooleanVar(value=settings.get("discord", True))
     v_edit = tk.BooleanVar(value=settings.get("editor", False))
     has_devtools = devtools_available()
     v_devtools = tk.BooleanVar(value=has_devtools and settings.get("devtools", False))
@@ -748,6 +752,8 @@ def gui():
     ttk.Checkbutton(checks, text="Versus always available (no story progress needed)", variable=v_vs).pack(anchor="w")
     ttk.Checkbutton(checks, text="Developer menus (splash school loader, world map Y menu, battle Debug Menu)",
                     variable=v_dev).pack(anchor="w")
+    ttk.Checkbutton(checks, text="Discord status (shows what you are playing on your Discord profile)",
+                    variable=v_discord).pack(anchor="w")
     ttk.Checkbutton(checks, text="Console window (troubleshooting)", variable=v_con).pack(anchor="w")
     ttk.Checkbutton(checks, text="Level editor (gladius_editor.exe: props, meshes, levels, battle grid)",
                     variable=v_edit).pack(anchor="w")
@@ -899,7 +905,7 @@ def gui():
         root.after(100, pump)
 
     def opts():
-        return {"dev_menus": v_dev.get(), "unlock_versus": v_vs.get(), "console": v_con.get(),
+        return {"dev_menus": v_dev.get(), "unlock_versus": v_vs.get(), "console": v_con.get(), "discord": v_discord.get(),
                 "editor": v_edit.get(), "devtools": v_devtools.get(), "player_name": v_name.get().strip(), "relay": v_relay.get().strip(),
                 "preset": preset_choices.get(v_preset.get()), "texture_pack": v_pack.get().strip(),
                 "codes": [k for k, _, _ in CODES if v_codes[k].get()],

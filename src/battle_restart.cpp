@@ -27,8 +27,11 @@ static DWORD *const g_prize = (DWORD *)0x3951E8;
 
 typedef int(__cdecl *EncLoadFn)(const char *enc, int a, int b);
 
+void port_discord_encounter(const char *enc);      // discord.cpp: arena for the presence
+
 static int __cdecl prebattle_load(const char *enc, int a, int b)
 {
+    port_discord_encounter(enc);
     if (*g_prize) {
         port_log("battle: reload - prize record of the previous load freed\n");
         ((void(__cdecl *)())PRIZE_FREE)();
