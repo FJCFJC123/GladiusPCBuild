@@ -106,6 +106,20 @@ See [XRND materials](MATERIALS.md). Preserve archive key, XRND chunk index, geom
 | MA05 | At opcode 09 join original index, resolved pixel record, key, bind suppression and final draw. Exercise indices 3, 7 and 8 with both texture stages. | Which program and sampler combinations are effective? |
 | MA06 | Link opcodes 08 and 0C, interpreter return, trailing state, direct draw sites including 00211215 and repeated-program batches. | How many draws occur per assignment and which paths consume streams with no embedded draw? |
 
+## Skeletal pose and skinning tests
+
+See [skeletal pose and palette submission](SKINNING.md). Join skeleton generation, controller, model instance, animation time, selection mask, submesh, palette slot and draw.
+
+| ID | Trigger and extra fields | Decision from the trace |
+|---|---|---|
+| SK01 | At 001A6F60 and first neutral pose capture SKEL order, flags, hierarchy, local rotations, translations, +70 and +30 matrices. | Does bind composition reproduce the original positions and unit normals within measured error? |
+| SK02 | Sample single keys, transitions and loops. Log track time, channel descriptor, packed and float keys, interpolation fraction and resulting joint values. | Which decode and blend paths run and how do they handle missing channels and opposite quaternion signs? |
+| SK03 | Record selection and culling masks, skipped updates, callbacks +24/+28/+2C, scratch pose and +3C/+38 generations before and after 001A4D20. | Which joints refresh, inherit prior data or bypass parent composition? |
+| SK04 | Capture +160 source, alternate 004F89F0 path, palette bytes, cache hits, reservation and submitted 1EA4/0B80 words across consecutive draws. | Do skipped writes preserve the intended joint matrices after palette and batch changes? |
+| SK05 | Compare selector, generated declaration, actual streams, raw weights, signed references, chosen constants and transformed positions and normals on Xbox and PC. | Do all three observed influence widths agree at bind pose and during movement? |
+| SK06 | During equipment changes follow mount record, resolved joint, +3C and +40, point queries and final attached object transform. Include missing names and mirrored poses. | Which transform and frame drive each attachment and what happens when the named joint is absent? |
+| SK07 | Exercise camera changes, distant actors, LOD and visibility changes. Track mpCamera, culljoint, early return and first visible frame after a skip. | Do animation time, pose generation, camera and rendered geometry remain synchronized? |
+
 ## Shader and submission tests carried forward
 
 | ID | Trigger and extra fields | Decision from the trace |
