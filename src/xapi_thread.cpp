@@ -301,7 +301,12 @@ HANDLE __stdcall xapi_CreateThread(SECURITY_ATTRIBUTES *sa, SIZE_T stack, LPTHRE
 }
 DWORD __stdcall xapi_GetCurrentThreadId() { return port_vtid(); }
 
-DWORD __stdcall xapi_GetTickCount() { return GetTickCount(); }
+// Game-visible clock = this machine's + a shift. A savestate load sets the shift so the game's clock continues from the
+// save's moment (its stored QPC / tick stamps stay valid: fades, timers, sound streams).
+static volatile LONGLONG g_tsc_shift;
+static volatile LONG g_ms_shift;
+
+DWORD __stdcall xapi_GetTickCount() { return GetTickCount() + (DWORD)g_ms_shift; }
 
 // The engine reads rdtsc directly and converts with QueryPerformanceFrequency (733 MHz on Xbox). Here QPC is rdtsc and
 // QPF is this machine's measured TSC rate, so both stay on one clock.
@@ -322,7 +327,7 @@ static LONGLONG measure_tsc_hz()
 
 BOOL __stdcall xapi_QueryPerformanceCounter(LARGE_INTEGER *c)
 {
-    c->QuadPart = (LONGLONG)__rdtsc();
+    c->QuadPart = (LONGLONG)__rdtsc() + g_tsc_shift;
     return TRUE;
 }
 BOOL __stdcall xapi_QueryPerformanceFrequency(LARGE_INTEGER *f)
@@ -337,4 +342,16 @@ void __stdcall xapi_OutputDebugStringA(const char *s)
     port_log("[dbg] %s", s);
 }
 
+}
+
+void port_game_clock(int64_t *tsc, uint32_t *ms)
+{
+    *tsc = (LONGLONG)__rdtsc() + g_tsc_shift;
+    *ms = GetTickCount() + (DWORD)g_ms_shift;
+}
+
+void port_game_clock_set(int64_t tsc, uint32_t ms)
+{
+    g_tsc_shift = tsc - (LONGLONG)__rdtsc();
+    g_ms_shift = (LONG)(ms - GetTickCount());
 }

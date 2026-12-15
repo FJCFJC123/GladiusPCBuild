@@ -1,6 +1,7 @@
 // Engine-program draws: the engine's own shaders (translated to HLSL), vertex attribute formats, shader constants,
 // immediate mode (push SET_BEGIN_END / INLINE_ARRAY), indexed and UP draws, and texture stages.
 #include "d3d.h"
+#include "container.h"
 #include "d3d_prof.h"
 #include <intrin.h>
 #include "shader_translate.h"
@@ -34,6 +35,17 @@ struct Stream {
     UINT stride;
 };
 static Stream g_streams[16];
+static struct ProgramStateBlocks {                      // savestates keep the device state (d3d_render.cpp)
+    ProgramStateBlocks()
+    {
+        port_state_block(g_vsc, sizeof g_vsc);
+        port_state_block(g_attr_const, sizeof g_attr_const);
+        port_state_block(g_psc, sizeof g_psc);
+        port_state_block(&g_const_load, sizeof g_const_load);
+        port_state_block(g_stage, sizeof g_stage);
+        port_state_block(g_streams, sizeof g_streams);
+    }
+} g_program_state_blocks;
 static bool g_in_begin;
 static DWORD g_begin_prim;
 static std::vector<DWORD> g_inline;
@@ -1520,4 +1532,14 @@ bool d3d_program_draw_up(DWORD prim, UINT count, const BYTE *data, UINT stride)
     UINT strides[16] = {stride};
     draw_program(streams, strides, count, idx, topo);
     return true;
+}
+
+// Savestate load (savestate_host.cpp): constants came back with the state, so the cached constant blocks are stale
+void d3d_program_on_state_load()
+{
+    g_vsc_gen++;
+    g_tex_avg.clear();
+    g_mv_prev.clear();
+    g_mv_cur.clear();
+    g_mv_last = 0xFFFFFFFF;
 }

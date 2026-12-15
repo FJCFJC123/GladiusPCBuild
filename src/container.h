@@ -34,6 +34,10 @@ int container_local_blocks_n(uint32_t *pairs, int max);   // sorted (addr, size)
 void container_tags(void (*cb)(uintptr_t addr, uint32_t size, const uint32_t *stack, void *ctx), void *ctx);
 void *container_shared_page();                  // 0x20001000: shim state that is game state (synced)
 void *container_fake_heap();                    // game-visible process heap handle (same on every PC)
+// Game data the port keeps in this DLL instead of game memory (enlarged tables): savestates save and restore it too.
+void port_state_block(const void *p, size_t size);
+int port_state_blocks_n(uint32_t *pairs, int max);    // (addr, size) pairs; returns the total
+void container_note_end(int arena, uintptr_t end);    // savestate load: blocks up to end are live again
 
 // shim objects the game holds pointers to: main arena when the container is on, else the process heap
 void *game_alloc(size_t size, bool zero = true);

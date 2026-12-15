@@ -1,6 +1,7 @@
 // Xbox kernel critical sections, implemented on the Xbox RTL_CRITICAL_SECTION layout (28 bytes) because game code
 // initializes them statically in that format. LockCount counts owners + waiters - 1; contention waits on an event.
 #include "port.h"
+#include "container.h"
 #include <unordered_map>
 
 struct XboxCritSec {
@@ -17,6 +18,24 @@ static_assert(sizeof(XboxCritSec) == 28, "Xbox RTL_CRITICAL_SECTION is 28 bytes"
 // memory between machines, and a Windows handle stored there would be invalid on the other PC.
 static SRWLOCK g_cs_lock = SRWLOCK_INIT;
 static std::unordered_map<const void *, HANDLE> *g_cs_events;
+
+// Every game critical section seen (initialized or entered), for savestates: a save or load while another thread
+// holds one would bring the lock back held by nobody, or free it under its owner (port_game_locks_busy). Open
+// addressing, insert-only, no lock: Enter is hot.
+static const int KNOWN = 4096;
+static volatile LONG g_known[KNOWN];
+
+static void note(const XboxCritSec *cs)
+{
+    LONG a = (LONG)(uintptr_t)cs;
+    DWORD h = ((DWORD)a >> 2) * 2654435761u >> 20;
+    for (int i = 0; i < KNOWN; i++) {
+        volatile LONG &slot = g_known[(h + i) & (KNOWN - 1)];
+        LONG v = slot;
+        if (v == a) return;
+        if (!v && (InterlockedCompareExchange(&slot, a, 0) == 0 || slot == a)) return;
+    }
+}
 
 // The wait event for cs (created on first use).
 static HANDLE cs_event(XboxCritSec *cs)
@@ -55,10 +74,12 @@ void __stdcall krnl_RtlInitializeCriticalSection(XboxCritSec *cs)
     cs->lock_count = -1;
     cs->recursion = 0;
     cs->owner = 0;
+    note(cs);
 }
 
 void __stdcall krnl_RtlEnterCriticalSection(XboxCritSec *cs)
 {
+    note(cs);
     LONG me = (LONG)port_vtid();
     if (InterlockedIncrement(&cs->lock_count) == 0) {
         cs->owner = me;
@@ -89,6 +110,7 @@ void __stdcall krnl_RtlLeaveCriticalSection(XboxCritSec *cs)
 
 BOOLEAN __stdcall krnl_RtlTryEnterCriticalSection(XboxCritSec *cs)
 {
+    note(cs);
     LONG me = (LONG)port_vtid();
     if (InterlockedCompareExchange(&cs->lock_count, 0, -1) == -1) {
         cs->owner = me;
@@ -103,4 +125,27 @@ BOOLEAN __stdcall krnl_RtlTryEnterCriticalSection(XboxCritSec *cs)
     return 0;
 }
 
+}
+
+// Savestates: true (and which, in why) when a game critical section in saved memory is held or waited for by a
+// thread other than this one. The caller retries a little later.
+bool port_game_locks_busy(char *why, int whyLen)
+{
+    LONG me = (LONG)port_vtid();
+    for (int i = 0; i < KNOWN; i++) {
+        LONG a = g_known[i];
+        if (!a) continue;
+        bool saved = ((DWORD)a >= 0x37B840 && (DWORD)a < 0x5B3FC0) || ctr_owns((const void *)(uintptr_t)a);
+        if (!saved) continue;
+        __try {
+            const XboxCritSec *cs = (const XboxCritSec *)(uintptr_t)a;
+            if (cs->size != sizeof(XboxCritSec) / 4) continue;   // freed / reused memory: not a lock any more
+            if (cs->lock_count != -1 && cs->owner != me) {
+                _snprintf(why, whyLen, "game lock %08X is held by thread %X", (unsigned)a, (unsigned)cs->owner);
+                return true;
+            }
+        } __except (1) {
+        }
+    }
+    return false;
 }

@@ -1671,3 +1671,9 @@ void d3d_shadow_apply()
     ctx->OMSetRenderTargets(1, &no_rt, nullptr);
     d3d_state_invalidate();
 }
+
+void d3d_shadow_on_state_load()                          // savestate load: the cached casters are another scene's
+{
+    cache_clear();
+    g_prev_valid = false;
+}

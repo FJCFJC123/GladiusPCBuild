@@ -47,3 +47,5 @@ void port_menu_quit_init()
     }
     *(int32_t *)(call + 1) = (int32_t)((DWORD)main_menu_update - (0x101BBE + 5));
 }
+
+void port_menu_quit_on_state_load() { g_list_done = nullptr; }   // savestate load: the list may be re-made there

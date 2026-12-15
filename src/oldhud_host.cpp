@@ -6,6 +6,7 @@
 // Purely visual: the draw writes the same game state HUD2 does (kero+0x4128 zeroed, turn-order call), so it is not
 // part of the netplay mod check.
 #include "port.h"
+#include "container.h"
 #include <stdint.h>
 #include <string.h>
 #include <stdarg.h>
@@ -63,5 +64,9 @@ void port_oldhud_init(const char *ini)
     repoint(DRAW_CALL, (void *)hud_draw);
     repoint(LOAD_CALL, (void *)hud_load);
     repoint(FREE_CALL, (void *)hud_free);
+    void *st;
+    uint32_t stSize;
+    g_hud->state(&st, &stSize);
+    port_state_block(st, stSize);                       // its Texture objects point into game memory (savestates)
     port_log("oldhud: on (PS2 demo battle HUD)\n");
 }

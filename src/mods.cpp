@@ -8,6 +8,7 @@
 // an edit shows the next time that part of the game loads (a new level, screen or battle). The netplay hash follows
 // (gladiusnet reads port_mods_crc() live and holds it during a session).
 #include "port.h"
+#include "container.h"
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -415,6 +416,8 @@ static void raise_sound_caps()
         }
     for (auto &x : p)
         *(DWORD *)(x.at + x.len) = x.now;
+    port_state_block(g_soundtbs, sizeof g_soundtbs);    // game data now: savestates keep it
+    port_state_block(g_pltbin, sizeof g_pltbin);
     port_log("mods: sound caps raised - SoundTbs.pak %u tables (was 255), pltbin.pak %u bytes (was %u)\n",
              (unsigned)(sizeof g_soundtbs / 0x7C), (unsigned)sizeof g_pltbin, 0x6C00u);
 }

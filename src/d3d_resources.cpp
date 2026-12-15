@@ -69,7 +69,30 @@ static DWORD level_offset(const XPixelContainer *pc, UINT level, UINT *pitch)
     return off;
 }
 
-static std::set<XResource *> g_owned;                 // headers allocated by the shim (freed on last Release)
+// Headers the shim allocates (freed on last Release) carry a tag just in front: magic + the header's address
+// inverted. In game memory, so a savestate load keeps "who owns this header" in step with the headers themselves.
+static const DWORD OWN_MAGIC = 0x4E574F53;               // "SOWN"
+static void *own_alloc()
+{
+    DWORD *p = (DWORD *)game_alloc(8 + sizeof(XSurface));
+    p[0] = OWN_MAGIC, p[1] = ~(DWORD)(uintptr_t)(p + 2);
+    return p + 2;
+}
+static bool owned(const XResource *r)
+{
+    __try {
+        const DWORD *t = (const DWORD *)r - 2;
+        return t[0] == OWN_MAGIC && t[1] == ~(DWORD)(uintptr_t)r;
+    } __except (1) {
+        return false;
+    }
+}
+static void own_free(XResource *r)
+{
+    DWORD *t = (DWORD *)r - 2;
+    t[0] = t[1] = 0;
+    game_free(t);
+}
 static XSurface g_backbuffer, g_depth;
 
 static void init_static_surfaces()
@@ -77,7 +100,7 @@ static void init_static_surfaces()
     if (g_backbuffer.Common)
         return;
     for (XSurface *s : {&g_backbuffer, &g_depth}) {
-        s->Common = XCOMMON_TYPE_SURFACE | 1;                            // not in g_owned: never freed
+        s->Common = XCOMMON_TYPE_SURFACE | 1;                            // not shim-tagged: never freed
         s->Size = (g_d3d.width - 1) | ((g_d3d.height - 1) << 12) | (((g_d3d.width * 4 + 63) / 64 - 1) << 24);
     }
     g_backbuffer.Format = 0x12 << 8 | 0x20;           // LIN_A8R8G8B8, 2D
@@ -118,7 +141,7 @@ XPixelContainer *__stdcall d3d_D3DDevice_CreateTexture2(UINT w, UINT h, UINT dep
         for (UINT m = w > h ? w : h; m > 1; m >>= 1)
             levels++;
     }
-    XPixelContainer *t = (XPixelContainer *)game_alloc(sizeof(XSurface));
+    XPixelContainer *t = (XPixelContainer *)own_alloc();
     t->Common = XCOMMON_TYPE_TEXTURE | 1;
     t->Format = (format & 0xFF) << 8 | 0x20 | (levels & 0xF) << 16;
     if (fi.linear) {
@@ -130,7 +153,6 @@ XPixelContainer *__stdcall d3d_D3DDevice_CreateTexture2(UINT w, UINT h, UINT dep
     for (UINT l = 0, lw = w, lh = h; l < levels; l++, lw = lw > 1 ? lw / 2 : 1, lh = lh > 1 ? lh / 2 : 1)
         total += level_bytes(fi, lw, lh);
     t->Data = (DWORD)xphys_alloc(total);
-    g_owned.insert(t);
     return t;
 }
 
@@ -141,7 +163,7 @@ XSurface *__stdcall d3d_D3D_CreateSaveSurface(UINT w, UINT h, DWORD usage, DWORD
     d3d_drain();
     d3d_count("D3DDevice_CreateSurface2");
     XFormatInfo fi = d3d_xformat(format & 0xFF);
-    XSurface *s = (XSurface *)game_alloc(sizeof(XSurface));
+    XSurface *s = (XSurface *)own_alloc();
     s->Common = XCOMMON_TYPE_SURFACE | 1;
     s->Format = (format & 0xFF) << 8 | 0x20 | 1 << 16;
     if (fi.linear)
@@ -149,7 +171,6 @@ XSurface *__stdcall d3d_D3D_CreateSaveSurface(UINT w, UINT h, DWORD usage, DWORD
     else
         s->Format |= ilog2(w) << 20 | ilog2(h) << 24;
     s->Data = (DWORD)xphys_alloc(level_bytes(fi, w, h));
-    g_owned.insert(s);
     return s;
 }
 
@@ -176,7 +197,7 @@ XSurface *__stdcall d3d_D3DTexture_GetSurfaceLevel2(XPixelContainer *tex, UINT l
     D3DLock lock;
     d3d_drain();
     d3d_count("D3DTexture_GetSurfaceLevel2");
-    XSurface *s = (XSurface *)game_alloc(sizeof(XSurface));
+    XSurface *s = (XSurface *)own_alloc();
     UINT w, h, levels;
     dims(tex, &w, &h, &levels);
     UINT pitch;
@@ -190,7 +211,6 @@ XSurface *__stdcall d3d_D3DTexture_GetSurfaceLevel2(XPixelContainer *tex, UINT l
     s->Format = tex->Format & ~0x000F0000 | 0x00010000;
     s->Size = (w - 1) | ((h - 1) << 12) | (((pitch + 63) / 64 - 1) << 24);
     s->Parent = tex;
-    g_owned.insert(s);
     tex->Common++;
     return s;
 }
@@ -239,13 +259,13 @@ DWORD __stdcall d3d_D3DResource_Release(XResource *res)
     DWORD refs = (res->Common & XCOMMON_REFCOUNT_MASK);
     if (refs)
         res->Common--, refs--;
-    if (!refs && g_owned.erase(res)) {
+    if (!refs && owned(res)) {
         DWORD type = res->Common & XCOMMON_TYPE_MASK;
         if (type == XCOMMON_TYPE_SURFACE && ((XSurface *)res)->Parent)
             d3d_D3DResource_Release(((XSurface *)res)->Parent);
         else
             xphys_free((void *)res->Data);
-        game_free(res);
+        own_free(res);
     }
     return refs;
 }

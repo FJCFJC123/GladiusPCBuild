@@ -2,6 +2,7 @@
 // push buffers both speak NV2A methods; everything lands in one NV2A state table (g_nv), from which cached D3D11
 // blend / depth / rasterizer objects are built at draw time.
 #include "d3d.h"
+#include "container.h"
 #include "d3d_prof.h"
 #include <d3dcompiler.h>
 #include <algorithm>
@@ -278,6 +279,21 @@ static std::map<std::string, ID3D11RasterizerState *> g_raster_cache;
 // SetScissors: one inclusive rectangle in render-target pixels (exclusive / multi-rect scissoring is not used)
 static bool g_scissor;
 static D3D11_RECT g_scissor_rect;
+// Device state the engine set earlier and won't set again after a savestate load (its own caches come back with game
+// memory): kept with the state. 0x2C51C8-0x2C5668 in the XBE's D3D section: state dirty word, D3D_g_DeferredTextureState
+// [4][32] (0x2C51D0), D3D_g_RenderState[0xA6] (0x2C53D0) - not the push-buffer pointers at 0x2C5670.
+static struct RenderStateBlocks {
+    RenderStateBlocks()
+    {
+        port_state_block(g_nv, sizeof g_nv);
+        port_state_block(&g_yuv_enable, sizeof g_yuv_enable);
+        port_state_block(&g_fvf, sizeof g_fvf);
+        port_state_block(g_textures, sizeof g_textures);
+        port_state_block(&g_scissor, sizeof g_scissor);
+        port_state_block(&g_scissor_rect, sizeof g_scissor_rect);
+        port_state_block((const void *)0x2C51C8, 0x2C5668 - 0x2C51C8);
+    }
+} g_render_state_blocks;
 
 static void apply_scissor(D3D11_RASTERIZER_DESC *rd)
 {

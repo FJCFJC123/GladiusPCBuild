@@ -234,3 +234,9 @@ void port_dog_fixes_init(const char *ini)
     port_log("dog: scripts step at 60 Hz (%u per-frame callers + Dog::Script::Update gated)\n",
              (unsigned)(sizeof k_multitask_sites / sizeof k_multitask_sites[0]) + 1);
 }
+
+void port_dog_fixes_on_state_load()                      // savestate load: no step debt or held presses carry over
+{
+    g_acc = 0;
+    memset(g_latched, 0, sizeof g_latched);
+}

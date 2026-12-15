@@ -277,3 +277,5 @@ void d3d_taa_before_final()                             // final pass: a 3D fram
     if (g_pending)
         resolve();
 }
+
+void d3d_taa_on_state_load() { g_hist_valid = false; }   // savestate load: the history is another moment's

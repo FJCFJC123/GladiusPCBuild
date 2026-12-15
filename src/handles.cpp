@@ -24,7 +24,8 @@ static HANDLE g_real[VH_SLOTS];
 static uint32_t g_real_kind[VH_SLOTS];
 static SRWLOCK g_lock = SRWLOCK_INIT;
 static HANDLE g_rebind;                                 // manual-reset: set while waiters are being kicked
-static volatile LONG g_waiters;                         // threads inside a rebind-aware wait
+static volatile LONG g_waiters[2];                      // threads inside a rebind-aware wait, by the parity of the
+                                                        // epoch they entered in: a rebuild waits for the older ones
 // Sync epoch, +1 per table rebuild. A wait that read its handle before a rebuild returns at once as if signaled,
 // so the caller re-reads it. t_epoch is set where a thread leaves game code (xapi_thread.cpp, gn_hooks.cpp).
 static volatile LONG g_epoch;
@@ -58,9 +59,10 @@ DWORD vh_wait(HANDLE h, DWORD ms, BOOL alertable)
     if (!vh_is(h))
         return WaitForSingleObjectEx(h, ms, alertable);
     HANDLE w[2] = {vh_real(h), rebind_event()};
-    InterlockedIncrement(&g_waiters);
+    volatile LONG &cnt = g_waiters[g_epoch & 1];
+    InterlockedIncrement(&cnt);
     DWORD r = WaitForMultipleObjectsEx(2, w, FALSE, ms, alertable);
-    InterlockedDecrement(&g_waiters);
+    InterlockedDecrement(&cnt);
     return r == WAIT_OBJECT_0 + 1 ? WAIT_OBJECT_0 : r;
 }
 
@@ -78,9 +80,10 @@ DWORD vh_wait_multi(DWORD n, const HANDLE *h, BOOL all, DWORD ms, BOOL alertable
     if (!any_virtual || all || n == MAXIMUM_WAIT_OBJECTS)
         return WaitForMultipleObjectsEx(n, w, all, ms, alertable);
     w[n] = rebind_event();
-    InterlockedIncrement(&g_waiters);
+    volatile LONG &cnt = g_waiters[g_epoch & 1];
+    InterlockedIncrement(&cnt);
     DWORD r = WaitForMultipleObjectsEx(n + 1, w, FALSE, ms, alertable);
-    InterlockedDecrement(&g_waiters);
+    InterlockedDecrement(&cnt);
     return r == WAIT_OBJECT_0 + n ? WAIT_OBJECT_0 : r;
 }
 
@@ -199,7 +202,11 @@ void vh_reconcile()
     int created = 0, reopened = 0, closed = 0, failed = 0;
     HANDLE retired[VH_SLOTS];
     int nretired = 0;
+    LARGE_INTEGER qf, q0, q1, q2, q3;
+    QueryPerformanceFrequency(&qf);
+    QueryPerformanceCounter(&q0);
     AcquireSRWLockExclusive(&g_lock);
+    QueryPerformanceCounter(&q1);
     for (int s = 0, n = slots(); s < n; s++) {
         const VhShared &e = t[s];
         HANDLE &r = g_real[s];
@@ -261,15 +268,23 @@ void vh_reconcile()
         }
     }
     ReleaseSRWLockExclusive(&g_lock);
+    QueryPerformanceCounter(&q2);
     // kick every thread waiting on a virtual handle: it returns to its loop and waits on the new object
-    InterlockedIncrement(&g_epoch);
-    LONG before = g_waiters;
+    // Waits begun before the new epoch return on the rebind event. A kicked thread that waits again counts in the new
+    // epoch, so only the old count has to reach zero (waiting for all of them ran out the loop, ~4 s per load).
+    LONG epoch = InterlockedIncrement(&g_epoch);
+    volatile LONG &old = g_waiters[(epoch - 1) & 1];
+    LONG before = old;
     SetEvent(rebind_event());
-    for (int i = 0; i < 200 && g_waiters > 0; i++)
+    for (int i = 0; i < 200 && old > 0; i++)
         Sleep(1);
     ResetEvent(g_rebind);
     for (int i = 0; i < nretired; i++)
         CloseHandle(retired[i]);
+    QueryPerformanceCounter(&q3);
+    port_log("handles: rebuild timing - lock %.0f ms, slots %.0f ms, kick %.0f ms\n",
+             (q1.QuadPart - q0.QuadPart) * 1000.0 / qf.QuadPart, (q2.QuadPart - q1.QuadPart) * 1000.0 / qf.QuadPart,
+             (q3.QuadPart - q2.QuadPart) * 1000.0 / qf.QuadPart);
     port_log("handles: rebuilt after state sync - %d created, %d files reopened, %d closed, %d unavailable, %ld "
-             "waiters kicked (%ld still waiting)\n", created, reopened, closed, failed, before, g_waiters);
+             "waiters kicked (%ld still waiting)\n", created, reopened, closed, failed, before, old);
 }

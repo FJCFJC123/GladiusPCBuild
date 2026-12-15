@@ -10,6 +10,7 @@
 // stack-buffer functions are re-done with a 16 KB buffer. All of it is render-side; the cursor 0x380008 points into
 // this DLL, which loads at a fixed base on every PC.
 #include "port.h"
+#include "container.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdint.h>
@@ -173,5 +174,6 @@ void port_text_buffers_init()
     jump_to(0x1C0590, (void *)text_item);
     jump_to(0x718B0, (void *)text_draw);
     if (*g_cursor == (char *)k_old_area) *g_cursor = g_area;   // until the first frame's reset
+    port_state_block(g_area, sizeof g_area);            // the game's cursor 0x380008 points into it (savestates)
     port_log("text: format buffer %u KB (was 1), frame text area %u KB (was 4)\n", FMT_SIZE / 1024, AREA_SIZE / 1024);
 }

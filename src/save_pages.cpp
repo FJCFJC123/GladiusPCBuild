@@ -2,6 +2,7 @@
 // flip pages. A save's slot number is a "[slot][version]" tag in its name; every call that hands the save system a
 // slot gets page * 3 + widget, the device scan keeps every slot, and the other "3 most recent" limits go to 27.
 #include "port.h"
+#include "container.h"
 #include <stdint.h>
 #include <string.h>
 #include <limits.h>
@@ -11,6 +12,14 @@ static int g_page;
 static void *g_screen;
 static int g_dev = -2;
 static bool g_screen_seen, g_screen_live;               // save_update ran since the last / previous frame hook
+static struct PageStateBlocks {                         // the page goes with the screen's slot cache (savestates)
+    PageStateBlocks()
+    {
+        port_state_block(&g_page, sizeof g_page);
+        port_state_block(&g_screen, sizeof g_screen);
+        port_state_block(&g_dev, sizeof g_dev);
+    }
+} g_page_state_blocks;
 
 int port_player1_page_pressed();                        // xapi_input.cpp: -1 LB / white, +1 RB / black, 0
 

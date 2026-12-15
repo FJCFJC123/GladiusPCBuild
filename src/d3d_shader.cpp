@@ -17,6 +17,20 @@ static DWORD &prog_slot(DWORD address)
 }
 DWORD g_cur_vs = 0xFFFFFFFF, g_cur_ps = 0xFFFFFFFF;
 const BYTE *g_cur_vaf;
+static struct ShaderStateBlocks {                       // savestates keep the current programs (d3d_render.cpp)
+    ShaderStateBlocks()
+    {
+        port_state_block(&g_cur_vs, sizeof g_cur_vs);
+        port_state_block(&g_cur_ps, sizeof g_cur_ps);
+        port_state_block(&g_cur_vaf, sizeof g_cur_vaf);
+    }
+} g_shader_state_blocks;
+
+// Savestate load: program ids are this process's (g_shaders order); a state from another run names other programs
+void d3d_shader_on_state_load(bool same_process)
+{
+    if (!same_process) g_cur_vs = g_cur_ps = 0xFFFFFFFF;
+}
 
 static void dump_vaf(const BYTE *vaf)
 {

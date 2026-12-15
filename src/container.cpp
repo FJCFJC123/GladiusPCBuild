@@ -141,6 +141,38 @@ int container_local_blocks_n(uint32_t *pairs, int max)
     return (int)out.size();
 }
 
+// A savestate load put live blocks up to `end` back into an arena: later saves must cover them.
+void container_note_end(int arena, uintptr_t end)
+{
+    if (!g_on || arena < 0 || arena >= CTR_ARENAS) return;
+    Arena &a = g_arenas[arena];
+    for (LONG cur = a.hi; (ULONG)end > (ULONG)cur; cur = a.hi)
+        if (InterlockedCompareExchange(&a.hi, (LONG)end, cur) == cur)
+            break;
+}
+
+// Game data blocks in this DLL (port_state_block): registered once at startup, read by savestates.
+static uint32_t g_state_blocks[2 * 32];
+static int g_state_nblocks;
+
+void port_state_block(const void *p, size_t size)
+{
+    if (g_state_nblocks >= 32) {
+        port_log("container: too many state blocks - %p not kept by savestates\n", p);
+        return;
+    }
+    g_state_blocks[2 * g_state_nblocks] = (uint32_t)(uintptr_t)p;
+    g_state_blocks[2 * g_state_nblocks + 1] = (uint32_t)size;
+    g_state_nblocks++;
+}
+
+int port_state_blocks_n(uint32_t *pairs, int max)
+{
+    for (int i = 0; i < g_state_nblocks && i < max; i++)
+        pairs[2 * i] = g_state_blocks[2 * i], pairs[2 * i + 1] = g_state_blocks[2 * i + 1];
+    return g_state_nblocks;
+}
+
 // Visit every live tagged block.
 void container_tags(void (*cb)(uintptr_t addr, uint32_t size, const uint32_t *stack, void *ctx), void *ctx)
 {

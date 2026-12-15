@@ -2,6 +2,7 @@
 // against the Xbox code. Applied once at startup, before the game's C++ ctors run. The enabled set goes into
 // port_mods_crc() (mods.cpp) so netplay only pairs PCs running the same codes.
 #include "port.h"
+#include "container.h"
 #include <string.h>
 #include <intrin.h>
 
@@ -272,6 +273,14 @@ static const DWORD k_side_size = 1 << 15;
 static DWORD g_side_key[k_side_size], g_side_val[k_side_size];
 static volatile LONG g_side_used;
 static SRWLOCK g_side_lock = SRWLOCK_INIT;
+static struct SideState {                               // the side table is game state: savestates keep it
+    SideState()
+    {
+        port_state_block(g_side_key, sizeof g_side_key);
+        port_state_block(g_side_val, sizeof g_side_val);
+        port_state_block((const void *)&g_side_used, sizeof g_side_used);
+    }
+} g_side_state;
 
 static DWORD side_get(const void *set)
 {

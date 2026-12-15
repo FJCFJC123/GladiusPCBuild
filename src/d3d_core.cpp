@@ -103,6 +103,12 @@ static void request_resize(UINT w, UINT h)
     InterlockedExchange(&g_pending_resize, 1);
 }
 
+const wchar_t *port_savestate_title_prefix();           // savestate_host.cpp: Save State / Load State labels (NULL: editor)
+bool port_savestate_wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp, LRESULT *res);
+const char *port_savestate_status();
+const char *port_playtime_title();                      // playtime.cpp: "played 12h 05m"
+void port_playtime_flush();
+
 static void toggle_borderless(HWND h)
 {
     if (!g_borderless) {
@@ -130,6 +136,9 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     bool port_devtools_wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp);   // devtools_host.cpp: console keys
     if (port_devtools_wndproc(h, msg, wp, lp))
         return 0;
+    LRESULT res;
+    if (port_savestate_wndproc(h, msg, wp, lp, &res))
+        return res;
     switch (msg) {
     case WM_HANDOFF_SHOW:                               // soft reboot: first frame drawn - take over from the old window
         ShowWindow(h, g_handoff_show);

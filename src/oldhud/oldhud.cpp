@@ -111,9 +111,16 @@ static const char *const k_tex[T_COUNT] = {
     "$t\\hud\\hud_affinityshield_fire.tga", "$t\\hud\\hud_affinityshield_life.tga",
 };
 
-static __declspec(align(16)) u8 g_tex[T_COUNT][0x14];
-static bool g_tex_on[T_COUNT];
-static bool g_loaded;
+// Game state (the Texture objects point into game memory): one block, so savestates can keep it (k_api.state)
+static struct HudState {
+    __declspec(align(16)) u8 tex[T_COUNT][0x14];
+    bool tex_on[T_COUNT];
+    bool loaded;
+    float slide;                                        // rows still to slide (demo bs+0x4094)
+} g_st;
+#define g_tex g_st.tex
+#define g_tex_on g_st.tex_on
+#define g_loaded g_st.loaded
 
 static void __cdecl hud_load()
 {
@@ -280,7 +287,7 @@ static void skill_row(u8 *u, void *entry, float x, float y, int team)
     for (int k = 0; k * 10 + 10 <= cost; k++) spr(dot, cx - 15 - 11 * k, y + 12 - 4.5f, 9, 9, c);
 }
 
-static float g_slide;                                   // rows still to slide (demo bs+0x4094)
+#define g_slide g_st.slide
 
 static void skill_list(u8 *kero, u8 *u)
 {
@@ -530,7 +537,9 @@ static void __cdecl hud_draw(void *k)
     R_ORIGIN(0, 0);
 }
 
-static const OldHudApi k_api = {OLDHUD_ABI, hud_load, hud_unload, hud_draw};
+static void __cdecl hud_state(void **p, uint32_t *size) { *p = &g_st, *size = sizeof g_st; }
+
+static const OldHudApi k_api = {OLDHUD_ABI, hud_load, hud_unload, hud_draw, hud_state};
 
 extern "C" __declspec(dllexport) const OldHudApi *__cdecl oldhud_api(uint32_t abi, OldHudLog log, const char *ini)
 {

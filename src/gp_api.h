@@ -44,9 +44,19 @@ GP_API bool container_on();
 GP_API bool container_arena(int arena, uintptr_t *base, size_t *size);
 GP_API bool container_range(int arena, uintptr_t *base, uintptr_t *end);
 GP_API int container_local_blocks_n(uint32_t *pairs, int max);   // (addr, size) pairs, sorted; returns the total
+GP_API int port_state_blocks_n(uint32_t *pairs, int max);        // this DLL's game data blocks (savestates)
+GP_API void container_note_end(int arena, uintptr_t end);        // savestate load: arena live up to end
+// savestate_host.cpp
+GP_API bool port_savestate_blocked(char *why, int whyLen);       // editor / record-replay: no savestates
+GP_API bool port_game_locks_busy(char *why, int whyLen);         // critsec.cpp: another thread holds a game lock
+GP_API void port_on_state_load(bool same_process);              // after a savestate load: reset this DLL's caches
+GP_API int port_savestate_take(int *slot);                       // title-bar menu request: 1 save, 2 load, 0 none
+GP_API void port_savestate_done(int op, int slot, bool ok);      // result (menu labels, title message)
 GP_API void container_tags(void (*cb)(uintptr_t addr, uint32_t size, const uint32_t *stack, void *ctx), void *ctx);
 GP_API void vh_publish();
 GP_API void vh_reconcile();
+GP_API void port_game_clock(int64_t *tsc, uint32_t *ms);       // xapi_thread.cpp: the clock the game sees
+GP_API void port_game_clock_set(int64_t tsc, uint32_t ms);     // savestate load: continue from a saved clock
 
 // renderer, audio
 GP_API void d3d_textures_all_dirty();
