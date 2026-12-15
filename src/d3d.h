@@ -64,6 +64,7 @@ std::string tex_key(DWORD data, DWORD format);   // tex_replace.cpp: asset name 
 // d3d_shadow.cpp: sun shadow maps from recorded opaque draws
 #include <vector>
 bool d3d_shadows_on();
+bool d3d_shadow_cull_widened();                         // culling widened for shadows (draws outside the view may come)
 void d3d_shadow_init();
 bool d3d_invert4(const float m[16], float out[16]);     // d3d_shadow.cpp, row-major 4x4
 bool d3d_shadow_lookup(const float wvp[16], float S[16], ID3D11ShaderResourceView **srv, ID3D11SamplerState **cmp,

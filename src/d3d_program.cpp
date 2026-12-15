@@ -448,8 +448,19 @@ struct VbEntry {
     ID3D11Buffer *buf;
     UINT cap, extent;                                   // GPU buffer size; largest range any draw has used
     std::vector<VbChunk> chunks;
+    UINT version;                                       // bumped whenever bytes were (re)uploaded (scene_bounds)
 };
 static std::unordered_map<DWORD, VbEntry> g_vb_cache;
+
+// Repacked (padded-stride) copies of vertex streams, by source address (draw_program). A copy is rebuilt only when its
+// source bytes changed - hashed at most once per frame, like the chunks above; the same Lock / state-load marks drop it.
+// (Rebuilding it on every draw made shadows' widened culling cost ~8 ms of CPU a frame.)
+struct Padded {
+    std::vector<BYTE> v;                                // the copy: grows only (its address is the GPU cache key)
+    UINT stride, need, count;                           // source stride, padded stride, vertices it holds
+    DWORD frame, ha, hb;                                // frame verified (0xFFFFFFFF: re-check), source hash
+};
+static std::unordered_map<DWORD, Padded> g_padded;
 
 void d3d_vb_invalidate_all()
 {
@@ -457,6 +468,8 @@ void d3d_vb_invalidate_all()
     for (auto &kv : g_vb_cache)                         // game memory replaced: re-verify (and re-upload) all
         for (VbChunk &k : kv.second.chunks)
             k.frame = 0xFFFFFFFF, k.len = 0;
+    for (auto &kv : g_padded)
+        kv.second.frame = 0xFFFFFFFF, kv.second.count = 0;
 }
 
 // Netplay state sync rewrote these [lo, hi) ranges (sorted, disjoint): their chunks are re-verified on next use
@@ -466,6 +479,8 @@ void d3d_vb_invalidate_ranges(const std::vector<std::pair<DWORD, DWORD>> &r)
     if (r.empty())
         return;
     D3DLock lock;
+    for (auto &kv : g_padded)                           // re-hashed on next use (rebuilt only if the bytes changed)
+        kv.second.frame = 0xFFFFFFFF;
     for (auto &kv : g_vb_cache) {
         DWORD base = kv.first;
         for (size_t c = 0; c < kv.second.chunks.size(); c++) {
@@ -484,6 +499,9 @@ void d3d_vb_invalidate(DWORD data)
     if (it != g_vb_cache.end())                         // re-hash before the next use; upload only if bytes changed
         for (VbChunk &k : it->second.chunks)
             k.frame = 0xFFFFFFFF;
+    auto pd = g_padded.find(data);
+    if (pd != g_padded.end())
+        pd->second.frame = 0xFFFFFFFF;
 }
 
 static void chunk_hash(const BYTE *p, UINT len, DWORD *ha, DWORD *hb)
@@ -515,6 +533,7 @@ static ID3D11Buffer *cached_stream(const BYTE *src, UINT bytes)
         e.buf = nullptr;
         g_d3d.dev->CreateBuffer(&bd, nullptr, &e.buf);
         e.chunks.assign((e.cap + VB_CHUNK - 1) / VB_CHUNK, VbChunk{0xFFFFFFFF, 0, 0, 0});
+        e.version++;
     }
     if (!e.buf)
         return nullptr;
@@ -539,10 +558,71 @@ static ID3D11Buffer *cached_stream(const BYTE *src, UINT bytes)
             D3D11_BOX box = {off, 0, 0, off + len, 1, 1};
             g_d3d.ctx->UpdateSubresource(e.buf, 0, &box, src + off, 0, 0);
             k.len = len, k.hash_a = ha, k.hash_b = hb;
+            e.version++;
         }
         k.frame = g_d3d.frame;
     }
     return e.buf;
+}
+
+// Shadows widen the engine's culling (d3d_shadow.cpp cull_planes) so scenery just off-screen casts into view; those
+// extra draws (2.5x the scene's) only belong in the shadow map - drawn in the scene pass too they cost the GPU more than
+// the shadows themselves. A static mesh's bounds (its indexed float positions, computed once its vertex buffer has
+// stopped changing) are tested against the real view: wholly outside (WVP c80..83, 25% margin) -> no scene draw.
+struct SceneBounds {
+    float mn[3], mx[3];
+    UINT version, stride, n, first, last;
+    DWORD since;                                        // frame the vertex data was last seen changing
+    bool ok;
+};
+static std::unordered_map<unsigned long long, SceneBounds> g_scene_bounds;
+static UINT g_scene_skipped;                            // draws left out this frame (logged now and then)
+
+enum { SB_OUT, SB_NOVB, SB_CHANGED, SB_WAIT, SB_BAD, SB_IN };   // outside_view results (SB_OUT: no scene draw)
+
+static int outside_view(const float *vsc, const BYTE *pos, UINT stride, const std::vector<UINT> &idx,
+                        ID3D11Buffer *ib, const BYTE *vb_key)
+{
+    auto vb = g_vb_cache.find((DWORD)vb_key);
+    if (vb == g_vb_cache.end())
+        return SB_NOVB;
+    if (g_scene_bounds.size() > 200000)
+        g_scene_bounds.clear();
+    SceneBounds &b = g_scene_bounds[(unsigned long long)(DWORD)ib << 32 | (DWORD)pos];
+    if (b.version != vb->second.version || b.stride != stride || b.n != idx.size() || b.first != idx.front() ||
+        b.last != idx.back()) {                         // new, or its vertices changed: wait until they hold still
+        b.version = vb->second.version, b.stride = stride, b.n = (UINT)idx.size();
+        b.first = idx.front(), b.last = idx.back(), b.since = g_d3d.frame, b.ok = false;
+        return SB_CHANGED;
+    }
+    if (!b.ok) {
+        if (b.since == g_d3d.frame)
+            return SB_WAIT;
+        for (int k = 0; k < 3; k++)
+            b.mn[k] = 1e30f, b.mx[k] = -1e30f;
+        for (UINT i : idx) {
+            const float *p = (const float *)(pos + (size_t)stride * i);
+            for (int k = 0; k < 3; k++)
+                b.mn[k] = p[k] < b.mn[k] ? p[k] : b.mn[k], b.mx[k] = p[k] > b.mx[k] ? p[k] : b.mx[k];
+        }
+        for (int k = 0; k < 3; k++)
+            if (!(b.mn[k] <= b.mx[k]) || fabsf(b.mn[k]) > 1e7f || fabsf(b.mx[k]) > 1e7f)
+                return SB_BAD;                          // NaN / garbage: always draw (b.ok stays false)
+        b.ok = true;
+    }
+    const float *r0 = vsc + (80 + 96) * 4, *r1 = r0 + 4, *r2 = r0 + 8, *r3 = r0 + 12;   // clip = x r0 + y r1 + z r2 + r3
+    const float m = 1.25f;
+    int out = 0x1F;                                     // bit per plane: every corner outside it so far
+    for (int c = 0; c < 8 && out; c++) {
+        float x = c & 1 ? b.mx[0] : b.mn[0], y = c & 2 ? b.mx[1] : b.mn[1], z = c & 4 ? b.mx[2] : b.mn[2];
+        float cx = x * r0[0] + y * r1[0] + z * r2[0] + r3[0];
+        float cy = x * r0[1] + y * r1[1] + z * r2[1] + r3[1];
+        float cw = x * r0[3] + y * r1[3] + z * r2[3] + r3[3];
+        int o = (cx > m * cw ? 1 : 0) | (cx < -m * cw ? 2 : 0) | (cy > m * cw ? 4 : 0) | (cy < -m * cw ? 8 : 0) |
+                (cw <= 0 ? 16 : 0);
+        out &= o;
+    }
+    return out ? SB_OUT : SB_IN;
 }
 
 static void init_program_objects()
@@ -954,30 +1034,67 @@ static void draw_program(const BYTE *const streams[16], const UINT strides[16], 
                 need = end > need ? end : need;
             }
         need = (need + 3) & ~3u;
-        if (need == strides[s])
+        static int repack = -1;                         // [debug] RepackStreams=0: off (A/B of the cost)
+        if (repack < 0) {
+            char ini[MAX_PATH];
+            GetModuleFileNameA(nullptr, ini, MAX_PATH);
+            strcpy(strrchr(ini, 0x5C) + 1, port_ini_name());
+            repack = GetPrivateProfileIntA("debug", "RepackStreams", 1, ini);
+            port_log("vertex streams: repacking %s (RepackStreams)\n", repack ? "on" : "OFF");
+        }
+        if (need == strides[s] || !repack)
             continue;
         static std::set<DWORD> logged;
         if (logged.insert(strides[s] << 16 | need).second)
             port_log("vertex stream: stride %u repacked to %u (aligned fetches)\n", strides[s], need);
         // one copy per source address, kept as the GPU cache key: it only grows, since cached_stream hashes up to the
         // largest size seen at an address; when it moves, its old address leaves the cache (a later copy could get it)
-        static std::unordered_map<DWORD, std::vector<BYTE>> padded;
-        std::vector<BYTE> &v = padded[(DWORD)streams[s]];
-        size_t n = (size_t)need * vertex_count;
-        if (v.size() < n) {
-            if (!v.empty()) {
-                auto it = g_vb_cache.find((DWORD)v.data());
-                if (it != g_vb_cache.end()) {
-                    if (it->second.buf)
-                        it->second.buf->Release();
-                    g_vb_cache.erase(it);
-                }
+        Padded &pd = g_padded[(DWORD)streams[s]];
+        std::vector<BYTE> &v = pd.v;
+        bool same_shape = pd.stride == strides[s] && pd.need == need;
+        // Vertex buffer memory: the copy covers the largest range any draw used (the parts of a character index
+        // different ranges of one buffer), checked at most once a frame and rebuilt only when the source bytes
+        // changed (cached_stream hashes sources the same way). UP data: copied for every draw.
+        UINT cnt = cached && same_shape && pd.count > vertex_count ? pd.count : vertex_count;
+        if (!(cached && same_shape && pd.frame == g_d3d.frame && pd.count >= vertex_count)) {
+            DWORD ha = 0, hb = 0;
+            if (cached) {
+                ProfScope pz(PZ_VBHASH);
+                chunk_hash(streams[s], strides[s] * cnt, &ha, &hb);
             }
-            std::vector<BYTE>(n + n / 2).swap(v);
+            size_t n = (size_t)need * cnt;
+            if (!(cached && same_shape && pd.count == cnt && pd.ha == ha && pd.hb == hb && v.size() >= n)) {
+                if (v.size() < n) {
+                    if (!v.empty()) {
+                        auto it = g_vb_cache.find((DWORD)v.data());
+                        if (it != g_vb_cache.end()) {
+                            if (it->second.buf)
+                                it->second.buf->Release();
+                            g_vb_cache.erase(it);
+                        }
+                    }
+                    std::vector<BYTE>(n + n / 2).swap(v);
+                }
+                memset(v.data(), 0, n);
+                for (UINT i = 0; i < cnt; i++)
+                    memcpy(&v[(size_t)i * need], streams[s] + (size_t)i * strides[s], strides[s]);
+#if !PORT_RELEASE
+                static DWORD rb_frame, rb_logged, rb_n, rb_bytes;   // [diagnostic] rebuilds per frame, every 10 s
+                if (rb_frame != g_d3d.frame) {
+                    if (g_d3d.frame - rb_logged >= 600 && rb_n) {
+                        rb_logged = g_d3d.frame;
+                        port_log("vertex streams: %u repacked copies rebuilt in frame %u (%u KB)\n", rb_n, rb_frame,
+                                 rb_bytes >> 10);
+                    }
+                    rb_frame = g_d3d.frame, rb_n = rb_bytes = 0;
+                }
+                rb_n++, rb_bytes += (DWORD)n;
+#endif
+            }
+            pd.stride = strides[s], pd.need = need, pd.ha = ha, pd.hb = hb;
+            pd.count = cached ? cnt : 0;
+            pd.frame = cached ? g_d3d.frame : 0xFFFFFFFF;
         }
-        memset(v.data(), 0, n);
-        for (UINT i = 0; i < vertex_count; i++)
-            memcpy(&v[(size_t)i * need], streams[s] + (size_t)i * strides[s], strides[s]);
         src[s] = v.data(), sstride[s] = need;
     }
     UINT transient = 0;                                 // transient (UP / inline) bytes, all in one ring Map
@@ -1274,6 +1391,33 @@ static void draw_program(const BYTE *const streams[16], const UINT strides[16], 
     // real sun shadows replace the engine's blob shadows; sky / sun never cast
     if (ti && ti->blob_shadow && d3d_shadows_on())
         return;
+#if !PORT_RELEASE
+    if (g_light_log)                                    // [diagnostic] F12 capture frame: every program draw in order
+        port_log("drawlist: '%s' vs #%u blend %d (%X/%X) zwrite %d ztest %d mat %d verts %u in_fx %d\n",
+                 ti ? ti->name : "(none)", g_cur_vs, (int)(d3d_nv(0x304) != 0), d3d_nv(0x344), d3d_nv(0x348),
+                 (int)(d3d_nv(0x35C) != 0), (int)(d3d_nv(0x30C) != 0), ti ? ti->material : -1, vertex_count,
+                 (int)g_d3d.in_fx);
+#endif
+    bool scene_skip = false;                            // outside the real view, here only for the shadow map
+    if (cached && static_ib && !g_d3d.in_fx && d3d_nv(0x30C) && d3d_shadow_cull_widened() &&
+        (lk.vs.formats[0] & 15) == 2 && (lk.vs.formats[0] >> 4) >= 3 && !(lk.vs.formats[8] && lk.vs.formats[8] != 0x02)) {
+        int ps = slots[0].stream & 15;
+        scene_skip = streams[ps] &&
+                     outside_view(vsc, streams[ps] + slots[0].offset, strides[ps], indices, static_ib, src[ps]) == SB_OUT;
+    }
+#if !PORT_RELEASE
+    {
+        static DWORD frame, logged;                     // [diagnostic] how many, every 30 s
+        if (frame != g_d3d.frame) {
+            if (g_d3d.frame - logged >= 1800 && g_scene_skipped) {
+                logged = g_d3d.frame;
+                port_log("shadows: %u off-screen casters kept out of the scene pass (frame %u)\n", g_scene_skipped, frame);
+            }
+            frame = g_d3d.frame, g_scene_skipped = 0;
+        }
+        g_scene_skipped += scene_skip;
+    }
+#endif
     g_d3d.water_draw = ti && ti->water_sheet && !g_d3d.in_fx;
     d3d_begin_draw(false, soft);
     g_d3d.water_draw = false;
@@ -1310,8 +1454,150 @@ static void draw_program(const BYTE *const streams[16], const UINT strides[16], 
         ctx->PSSetShaderResources(5, 1, &shadow_srv);
         ctx->PSSetSamplers(5, 1, &shadow_cmp);
     }
-    ctx->DrawIndexed((UINT)indices.size(), ioff / 4, 0);
-    g_d3d.draws++;
+#if !PORT_RELEASE
+    if (d3d_tracing() && g_d3d.in_fx && d3d_nv(0x304)) {   // [debug] scene target before the frame's first one
+        static DWORD pre_frame;
+        if (pre_frame != g_d3d.frame) {
+            pre_frame = g_d3d.frame;
+            char p[MAX_PATH];
+            sprintf(p, "capture/fxdraw_%u_pre.bmp", g_d3d.frame);
+            d3d_dump_scene(p);
+        }
+    }
+#endif
+    if (!scene_skip) {
+        ctx->DrawIndexed((UINT)indices.size(), ioff / 4, 0);
+        g_d3d.draws++;
+    }
+#if !PORT_RELEASE
+    if (d3d_tracing() && g_d3d.in_fx && d3d_nv(0x304)) {   // [debug] scene target after each blended FX draw
+        static DWORD dump_frame, dump_n;
+        if (dump_frame != g_d3d.frame)
+            dump_frame = g_d3d.frame, dump_n = 0;
+        if (dump_n < 16) {
+            char p[MAX_PATH];
+            sprintf(p, "capture/fxdraw_%u_%02u.bmp", g_d3d.frame, dump_n++);
+            d3d_dump_scene(p);
+            d3d_trace("    scene after this draw -> %s", p);
+            sprintf(p, "capture/fxtex_%u_%02u.dds", g_d3d.frame, dump_n - 1);
+            d3d_dump_srv(srv[0], p);
+            D3D11_VIEWPORT vp[2] = {};
+            UINT nvp = 2;
+            ctx->RSGetViewports(&nvp, vp);
+            D3D11_RECT sr[2] = {};
+            UINT nsr = 2;
+            ctx->RSGetScissorRects(&nsr, sr);
+            ID3D11RasterizerState *rs = nullptr;
+            ctx->RSGetState(&rs);
+            D3D11_RASTERIZER_DESC rdd = {};
+            if (rs) rs->GetDesc(&rdd), rs->Release();
+            d3d_trace("    bound: %u viewport %.0f,%.0f %.0fx%.0f z %.2f-%.2f | scissor %d (%u: %d,%d-%d,%d) cull %d "
+                      "depthclip %d | scene %ux%u",
+                      nvp, vp[0].TopLeftX, vp[0].TopLeftY, vp[0].Width, vp[0].Height, vp[0].MinDepth, vp[0].MaxDepth,
+                      rdd.ScissorEnable, nsr, sr[0].left, sr[0].top, sr[0].right, sr[0].bottom, rdd.CullMode,
+                      rdd.DepthClipEnable, g_d3d.scene_width, g_d3d.scene_height);
+        }
+    }
+    if (g_light_log && ti && (lk.vs.formats[0] & 15) == 2 && streams[slots[0].stream & 15]) {
+        // capture frame, every float-position draw: the engine's fog value -(v0 . c78) vs the true depth (clip w of
+        // v0 through the WVP c80-83 - exact for unskinned meshes)
+        static std::set<std::string> seen_fog;
+        if (seen_fog.insert(std::to_string(g_d3d.frame) + ti->name).second) {
+            auto c = [&](int r) { return &vsc[(r + 96) * 4]; };
+            double fs = 0, ws = 0;
+            UINT nv = vertex_count < 256 ? vertex_count : 256;
+            for (UINT v = 0; v < nv; v++) {
+                const float *P = (const float *)(streams[slots[0].stream & 15] + strides[slots[0].stream & 15] * v +
+                                                 slots[0].offset);
+                fs += -(P[0] * c(78)[0] + P[1] * c(78)[1] + P[2] * c(78)[2] + c(78)[3]);
+                ws += P[0] * c(80)[3] + P[1] * c(81)[3] + P[2] * c(82)[3] + c(83)[3];
+            }
+            if (nv)
+                port_log("fogcheck: '%s' vs #%u game fog %.1f, true depth %.1f, fog %s (%.0f..%.0f)\n", ti->name, g_cur_vs,
+                         fs / nv, ws / nv, psc[14 * 4 + 0] > 0 ? "on" : "off", psc[14 * 4 + 1], psc[14 * 4 + 2]);
+            // shadow ground snap: how characters are drawn - skinned (bone index stream v8) or rigid, the object origin
+            // in view (worldview c76-78 .w) and the first bone's translation (c-96..-94 .w), lit or not
+            bool skin = (lk.vs.formats[8] & 0xFF) != 0x02 && lk.vs.formats[8];
+            port_log("drawinfo: '%s' vs #%u %s%s origin view %.2f %.2f %.2f bone0 t %.2f %.2f %.2f, %u verts\n", ti->name,
+                     g_cur_vs, skin ? "SKINNED" : "rigid", vs_lighting(g_cur_vs).ok ? " lit" : "", c(76)[3], c(77)[3],
+                     c(78)[3], vsc[0 * 4 + 3], vsc[1 * 4 + 3], vsc[2 * 4 + 3], vertex_count);
+        }
+    }
+    if (g_light_log && ti) {                            // F12 / 3 capture frame: the game's lighting inputs per lit draw
+        const VsLighting &vl = vs_lighting(g_cur_vs);
+        static std::set<std::string> seen;
+        if (vl.ok && seen.insert(std::to_string(g_d3d.frame) + ti->name).second) {
+            auto c = [&](int r) { return &vsc[(r + 96) * 4]; };
+            char buf[768];
+            int a = (int)floorf(c(vl.first)[3] + 0.5f), n;
+            n = sprintf(buf, "light: '%s' vs #%u amb %.2f %.2f %.2f diff %.2f %.2f %.2f emis %.2f %.2f %.2f | ambient light "
+                        "%.2f %.2f %.2f", ti->name, g_cur_vs, c(vl.amb)[0], c(vl.amb)[1], c(vl.amb)[2], c(vl.diff)[0],
+                        c(vl.diff)[1], c(vl.diff)[2], c(vl.emis)[0], c(vl.emis)[1], c(vl.emis)[2], c(a)[0], c(a)[1],
+                        c(a)[2]);
+            for (int l = 0; l < vl.nlights && a >= -96 && a < 95; l++) {
+                a = (int)floorf(c(a)[3] + 0.5f);
+                if (a < -96 || a >= 95)
+                    break;
+                n += sprintf(buf + n, " | L%d %.2f %.2f %.2f dir %.2f %.2f %.2f", l, c(a)[0], c(a)[1], c(a)[2],
+                             c(a + 1)[0], c(a + 1)[1], c(a + 1)[2]);
+            }
+            port_log("%s\n", buf);
+            // the mesh: normal stream (v1) format + decoded lengths, bone weights (v9) sum, scale of the bones used
+            auto attr = [&](int s, UINT v) { return streams[slots[s].stream & 15] + strides[slots[s].stream & 15] * v +
+                                                    slots[s].offset; };
+            DWORD nf = lk.vs.formats[1], wf = lk.vs.formats[9], bf = lk.vs.formats[8];
+            double nsum = 0, nmin = 1e9, nmax = 0, wsum = 0, smin = 1e9, smax = 0;
+            UINT cnt = 0, nv = vertex_count < 512 ? vertex_count : 512;
+            for (UINT v = 0; v < nv && streams[slots[1].stream & 15]; v++) {
+                float N[3] = {};
+                const BYTE *p = attr(1, v);
+                if ((nf & 15) == 2)
+                    memcpy(N, p, 12);
+                else if ((nf & 15) == 1)
+                    for (int k = 0; k < 3; k++) N[k] = ((const short *)p)[k] / 32767.0f;
+                else if ((nf & 15) == 6) {
+                    DWORD u = *(const DWORD *)p;
+                    N[0] = (float)((int)(u << 21) >> 21) / 1023, N[1] = (float)((int)((u >> 11) << 21) >> 21) / 1023;
+                    N[2] = (float)((int)((u >> 22) << 22) >> 22) / 511;
+                } else
+                    break;
+                double len = sqrt(N[0] * N[0] + N[1] * N[1] + N[2] * N[2]);
+                nsum += len, nmin = len < nmin ? len : nmin, nmax = len > nmax ? len : nmax, cnt++;
+                if ((wf & 15) == 2 && streams[slots[9].stream & 15]) {
+                    const float *w = (const float *)attr(9, v);
+                    int ws = (wf >> 4) & 15;
+                    for (int k = 0; k < ws; k++) wsum += w[k];
+                }
+                if ((bf & 15) == 2 && streams[slots[8].stream & 15]) {   // bone index (Xbox register numbers)
+                    int b = (int)((const float *)attr(8, v))[0];
+                    if (b >= 0 && b + 2 < 192)
+                        for (int r = 0; r < 3; r++) {
+                            const float *row = &vsc[(b + r) * 4];
+                            double s = sqrt(row[0] * row[0] + row[1] * row[1] + row[2] * row[2]);
+                            smin = s < smin ? s : smin, smax = s > smax ? s : smax;
+                        }
+                }
+            }
+            // fog: the shaders' oFog = -(unskinned position . worldview row 2) vs the fog range
+            double fsum = 0;
+            UINT fcnt = 0;
+            if ((lk.vs.formats[0] & 15) == 2 && streams[slots[0].stream & 15])
+                for (UINT v = 0; v < nv; v++, fcnt++) {
+                    const float *P = (const float *)attr(0, v), *r2 = c(vl.wv + 2);
+                    fsum += -(P[0] * r2[0] + P[1] * r2[1] + P[2] * r2[2] + r2[3]);
+                }
+            port_log("fog: '%s' mode %.0f start %.1f end %.1f density %.4f | mesh fog distance avg %.1f (wv row2 w %.1f)\n",
+                     ti->name, psc[14 * 4 + 0], psc[14 * 4 + 1], psc[14 * 4 + 2], psc[14 * 4 + 3],
+                     fcnt ? fsum / fcnt : -1.0, c(vl.wv + 2)[3]);
+            if (cnt)
+                port_log("mesh: '%s' normal fmt %02X len avg %.3f min %.3f max %.3f | weights fmt %02X sum avg %.3f | "
+                         "bone fmt %02X row scale %.3f..%.3f (%u verts)\n", ti->name, nf, nsum / cnt, nmin, nmax, wf,
+                         wsum / cnt, bf, smin < 1e8 ? smin : 0, smax, cnt);
+            else
+                port_log("mesh: '%s' normal fmt %02X not decoded\n", ti->name, nf);
+        }
+    }
+#endif
     if (g_d3d.in_fx && g_d3d.fx_lights > 0 && d3d_nv(0x304) && d3d_nv(0x348) == 1)   // additive effect: a light
         fx_light_collect(streams, strides, vertex_count, slots, lk, vsc);
     pz_submit.stop();

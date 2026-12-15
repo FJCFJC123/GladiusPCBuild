@@ -305,6 +305,10 @@ static void planes_keep_all(BYTE *cam)
     }
 }
 
+static DWORD g_widened_frame = 0xFFFFFFF0;             // last frame the culling was widened (d3d_shadow_cull_widened)
+
+bool d3d_shadow_cull_widened() { return g_d3d.shadows && g_d3d.frame - g_widened_frame <= 1; }
+
 static void __fastcall cull_planes(BYTE *cam)
 {
     typedef void(__fastcall * PlanesFn)(BYTE *);
@@ -373,6 +377,7 @@ static void __fastcall cull_planes(BYTE *cam)
     *hw *= g_cull_widen;
     *hh *= g_cull_widen;
     *fr += g_cull_back + 2 * sun;
+    g_widened_frame = g_d3d.frame;
     ((PlanesFn)0x1AB550)(cam);
     pos[0] = save[0], pos[1] = save[1], pos[2] = save[2];
     *hw = save[3], *hh = save[4], *fr = save[5];
