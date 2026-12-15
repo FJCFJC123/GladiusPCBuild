@@ -101,6 +101,8 @@ The broader packet search only tests the encoding of possible immediate stores. 
 
 ## Remaining verification
 
+[Full-motion video](MOVIES.md) follows Sofdec startup, decoder service, AIX audio, picture ownership, YUY2 submission, captions and release. See the [movie function index](MOVIE_FUNCTIONS.md).
+
 [UI, fonts and overlays](UI_RENDERING.md) traces command replay, clipping, sprite regions, font assets, inline text, console and loading paths. See the [UI function index](UI_FUNCTIONS.md).
 
 [Particle systems and visual effects](EFFECTS.md) compares compiled definitions with text sources and follows emitters, attachment, clocks, cameras, inline geometry and material state. See the [effects function index](EFFECT_FUNCTIONS.md).
