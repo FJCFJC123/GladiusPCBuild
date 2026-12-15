@@ -93,6 +93,19 @@ See [PTTP texture loading and upload](TEXTURE_UPLOAD.md). Join archive key and e
 | TU05 | Trace 001EC880 and 001EC960 through wildcard lookup, pending flags, raw input, alpha classification and source release. | Which sources bypass the bundle cache and what formats actually reach this path? |
 | TU06 | Capture all four XG swizzle helpers with caller, source and destination layouts, pitches, extents and next consumer. | Which D3DX or indirect conversions execute during gameplay? |
 
+## Material assignment tests
+
+See [XRND materials](MATERIALS.md). Preserve archive key, XRND chunk index, geometry, list, submesh, material, pass and program offsets before relocation.
+
+| ID | Trigger and extra fields | Decision from the trace |
+|---|---|---|
+| MA01 | First load, repeated load and two instances of one model. Capture 00219C40 flags, source and instance arrays, command pointers and writes through 001E4430 state records. | Which programs and commands are shared and which can change per instance? |
+| MA02 | At 0020B0C0 and 001E42D0 log original names, normalized names, table order, indices before and after remapping, overrides and wrapper identities. Include 06FEE041 and variant swaps. | Which duplicate or variant wins and does table order change the result? |
+| MA03 | For NO_TEXTURE include +C, 004CF130 slot zero, wrapper +10, stage cache, context +CE4, actual switch and next draw. Compare PC mesh editor selection. | Does the draw use fallback, a live slot, an override or prior state? |
+| MA04 | At 0021983A and 0020E810 log raw key, geometry +60 bytes, cache hit, source hash, declaration, assembly result and later splice. | Which generated variants reach the device and how often are they reused? |
+| MA05 | At opcode 09 join original index, resolved pixel record, key, bind suppression and final draw. Exercise indices 3, 7 and 8 with both texture stages. | Which program and sampler combinations are effective? |
+| MA06 | Link opcodes 08 and 0C, interpreter return, trailing state, direct draw sites including 00211215 and repeated-program batches. | How many draws occur per assignment and which paths consume streams with no embedded draw? |
+
 ## Shader and submission tests carried forward
 
 | ID | Trigger and extra fields | Decision from the trace |
