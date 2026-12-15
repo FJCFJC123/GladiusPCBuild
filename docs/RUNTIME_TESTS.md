@@ -168,6 +168,23 @@ See [lighting and fog](LIGHTING.md). Join each scene load, camera, pass, model g
 | LF11 | Compare rigid and animated meshes at several depths. Log generated fog expression, input position, clip W, 02A0–02A8, 029C, 09C0, 0288 and final pixel output. | Separate the original coordinate, PC substitution and final combiner contribution. |
 | LF12 | Cross time and cloud transitions on the world map, including DuskDawn/Clear. Record parsed tags, row index, +F0 before and after, transition endpoints and applied states. | Determine how COLOR is handled alongside FOGCOLOR and whether prior values carry over. |
 
+## Joint shadows, reflections and off-screen passes
+
+Follow the [shadow and reflection audit](SHADOWS.md). Keep capture IDs shared with FB02, FB03, FB06, LF09 and PS01 where the same events supply both answers.
+
+| ID | Trigger and extra fields | Decision from the trace |
+| --- | --- | --- |
+| SH01 | At startup, model changes and console edits, log PAX records in list order, normalized stem, selected attribute, set pointer and pair count. Include both necklace entries, missing values and NoShadow. | Which entry wins in use, and when does an empty set or missing wrapper prevent submission? |
+| SH02 | At 001E2F50 record retained names, controller skeleton generation, both raw lookup returns and final four-byte records. Include Valens, Scarab and both Dark Earth variants. | Compare exact hits, deliberate repeated joints, one missing name and two missing names with shadow_pairs.csv. |
+| SH03 | Move an actor on slopes, stairs and jumps. Log +116, +1F0 callback input and result, +60, ground, world Z, +5C, both integer conversions and all batch arguments. | Check cached height reuse, plane bias, fade, negative gap and the cutoff at gap 2. |
+| SH04 | Load a scene with type 7 objects and props. Correlate PROP mask 2 writes and reads, scene visibility, controller, height query, instance list links and teardown. | Which prop flags reach the scene path and when are instances drawn, skipped or freed? |
+| SH05 | Capture the +3C joint matrices and +40 transform, XY endpoints, plane, packed alpha, UVs, inline offsets and submitted vertices for a moving pair and a coincident pair. | Verify the diamond, stretched corners, permutation, vertex count and effects of stale pose data. |
+| SH06 | At 001E3A00, 00178DF0, inline end and next draw record texture path, wrapper, fallback, filter, alpha test, blend, depth, cull, shader and state changes. Compare actor and scene cleanup. | Identify effective texture aliases, alpha rejection and state persisting into later draws. |
+| SH07 | During program creation and first bind, log manager generation, indices 0 through 10, definition hashes, +4 template addresses, cursor advances, cache decisions and submitted packets. | Check key reuse and the conditional 0288 group. Which generated programs reach a draw? |
+| SH08 | For pixel 8 capture both textures and samplers, base alpha, normal, c76/c77, fog and RGB. Trace group A indices 56 in 2DDAC93C, 18 and 24 in 3C68F992, 20 and 27 in 015E15D4, including skipped predecessors. | Are both bindings inherited on those five assignments, and does base alpha suppress reflection as expected? |
+| SH09 | Watch command 07, slot 21, 001EE230 and SetTransform indices 2–5. Record projected bit, W, matrix changes, vertex constants, pixel mode 1E70 and later texture reads. | Distinguish projected UV division, normal-derived coordinates and dependent samples. |
+| SH10 | Watch 003805C0 and 004E2891 writes from boot, entry to 001CD5F0, 001CD960 and 00209620, color/depth generations, camera matrices, clears, copies and later samples. Compare PC sun shadows and Fresnel options separately. | Identify any live off-screen producers and consumers, verify pass order and test whether the port suppresses the original blob when enabled. |
+
 ## Shader and submission tests carried forward
 
 | ID | Trigger and extra fields | Decision from the trace |
