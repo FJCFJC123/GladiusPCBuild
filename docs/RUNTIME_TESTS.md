@@ -149,6 +149,25 @@ See [render queue and transparency order](RENDER_QUEUE.md). Assign each flush a 
 | RQ07 | Alternate type 2 materials and transformed draws. Capture stream, command pointer, cache resets, blend factors, cull, depth test and write mask. | Verify state at each actual draw and after flush. |
 | RQ08 | Follow queued quads after bucket replay. Capture group order, alpha scaling, binding, inline begin result, restarts and cursor cleanup. | Verify pass order, effective blending and any retained work on failed begin. |
 
+## Scene lighting, environment and fog tests
+
+See [lighting and fog](LIGHTING.md). Join each scene load, camera, pass, model generation and queue entry to shader selection, constants and actual draws. Capture the original first where available. Record PC lighting mode, sun relight, specular, rim and effect lights separately.
+
+| ID | Trigger and extra fields | Decision from the trace |
+|---|---|---|
+| LF01 | Load a standard scene and one with all three directional colors black. Log token values, +154 angle, +15C gate, list order, flags and masks. | Check whether zero-color slots persist and identify list rebuilds. |
+| LF02 | Load a known LGM and scene BCEA28C1. Trace requested and resolved paths, hashes, both reader results, count and scene +2C. | Resolve candidate FFBFE69D or establish fallback behavior. |
+| LF03 | Move a unit through overlapping volumes and onto boundaries. Log joint index, world XYZ, fallback height, signed tests and first hit. | Compare the actual sample point and selected volume against the file-order test. |
+| LF04 | Enter, leave and cross between colored regions, then pause. Record time step, blend state +00 through +14 before and after, switches and descriptor colors. | Identify the previous-hit writer, interpolation rounding and any tint persisting across objects. |
+| LF05 | Trigger effects with light overrides. Capture table index, RGB, direction and weight writes, 004E1138 before and after list builds and after teardown. | Establish override lifetime. Compare PC particle lights separately. |
+| LF06 | Observe type 2 light records and local-light list traversal if reached. Log node provenance, center, distance, radius, 004E1128 and cursor across objects. | Verify producer reachability and count reset. Keep unseen paths open. |
+| LF07 | Compare immediate, replayed controller and indexed draws. Capture descriptor order, packed words, registration table, variant, instruction budget and splice outcome. | Correlate selection with VS01 and VS02. Check standard key 02448901 and ambient-only key 1. |
+| LF08 | Compare successive objects with different worlds and equal keys. Capture inverse world, dirty flags, logical c91, c39 through c45 and the write at 001EEEDD. | Verify linked W values and any first-vector overwrite before shading. |
+| LF09 | Rotate and scale a mesh using selector E with a reflective texture. Capture source normal and W, c76–c78, c80–c83, generated texture coordinates and selected sampler. | Check environment mapping under scale and the PC normal-based coordinate path. |
+| LF10 | Load 021B0209, 664EC0AC, EBFB3CD3 or FD06AD57 and a normal-range control. Log SCALE, COLOR, BACKCOL, range before and after 001BDA90 and slots 92–97. | Verify 1,1 becomes 1,300 and identify later state changes. |
+| LF11 | Compare rigid and animated meshes at several depths. Log generated fog expression, input position, clip W, 02A0–02A8, 029C, 09C0, 0288 and final pixel output. | Separate the original coordinate, PC substitution and final combiner contribution. |
+| LF12 | Cross time and cloud transitions on the world map, including DuskDawn/Clear. Record parsed tags, row index, +F0 before and after, transition endpoints and applied states. | Determine how COLOR is handled alongside FOGCOLOR and whether prior values carry over. |
+
 ## Shader and submission tests carried forward
 
 | ID | Trigger and extra fields | Decision from the trace |
