@@ -58,6 +58,18 @@ static void *const S2D_CAMERA = (void *)0x3D3050;
 // over a wide screen, which zoomed the character in. Their vertical extent is set back to what the 640x480 box gives,
 // and the horizontal one widened to the box's real shape (no distortion).
 static const DWORD BUILD_FRUSTUM_CALLS[] = {0x1AB538, 0x1ABD9E, 0x1AC73B, 0x1AC8DB};
+// Effects drawn through a preview camera (the shop's equip burst) are projected by the particle code onto the whole
+// screen with the camera's horizontal scale, which sits in the 4:3 UI stretched across a wide screen. With the widened
+// box they came out narrower than the UI by the stretch. While effects render (d3d_render.cpp), the camera is rebuilt
+// with the Xbox's 640x480 box shape (horizontal extent = vertical / the box's H/W), then restored.
+static bool g_preview_xbox;
+static void __fastcall build_frustum(void *cam, void *edx);
+void port_preview_fx_shape(void *cam, bool xbox)
+{
+    g_preview_xbox = xbox;
+    ((CameraFn)0x1ABD90)(cam, nullptr);                 // view frustum + view-projection (cam+0x180) rebuilt
+    g_preview_xbox = false;
+}
 static void __fastcall build_frustum(void *cam, void *edx)
 {
     ((CameraFn)0x1AB030)(cam, edx);                     // Camera_BuildViewFrustum
@@ -69,8 +81,8 @@ static void __fastcall build_frustum(void *cam, void *edx)
         float n = *(float *)(c + 0x274), far_ = *(float *)(c + 0x278);
         float t = tanf(*(float *)(c + 0xA0) * 0.5f) * n;
         float r = (rc[3] * 480.0f / g_game_res_h) / (rc[2] * 640.0f / g_game_res_w);   // the box's H/W at 640x480
-        float hh = r >= 0.75f ? r * t : 0.75f * t, hw = hh * rc[2] / rc[3];
-        *(float *)(c + 0x26C) = (float)rc[3] / rc[2];
+        float hh = r >= 0.75f ? r * t : 0.75f * t, hw = g_preview_xbox ? hh / r : hh * rc[2] / rc[3];
+        *(float *)(c + 0x26C) = g_preview_xbox ? r : (float)rc[3] / rc[2];
         *(float *)(c + 0x27C) = hw;
         *(float *)(c + 0x280) = hh;
         ((ProjectionFn)0x1BC5A0)(-hw, hw, -hh, hh, n, far_, c + 0xF0);

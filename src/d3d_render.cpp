@@ -975,9 +975,30 @@ static void __cdecl fx_render_3d(int arg)
         ProfScope pz(PZ_POST);
         d3d_ssao_apply();                               // before particles and the 2D layer
     }
+    // Menu preview cameras (shop / school character views: +0x286 own viewport, +0x287 width-fixed) sit in the 4:3 UI
+    // stretched over a wide screen. Their effects (the shop's equip burst) are projected over the whole screen: width
+    // from the camera's horizontal scale, height from sys_aspect. With the widened preview box and the wide aspect the
+    // burst came out 1.78x narrower than the UI around it (the list stayed dark, a hard white core at the box edge).
+    // While effects render: sys_aspect 4/3 and the camera in the Xbox's 640x480 box shape (game_resolution.cpp).
+    extern bool g_s2d_back_aspect;                      // game_resolution.cpp: resolution changed
+    void port_preview_fx_shape(void *cam, bool xbox);   // game_resolution.cpp
+    BYTE *cam = *(BYTE *const *)0x4B2808;               // cam_activecam
+    float *sys_aspect = (float *)0x4C96CC, saved = *sys_aspect;
+    bool preview = g_s2d_back_aspect && cam && cam[0x286] && cam[0x287];
+    if (d3d_trace_frame())
+        port_log("order: ---- fx_render camera %p own viewport %d width-fixed %d%s\n", cam, cam ? cam[0x286] : -1,
+                 cam ? cam[0x287] : -1, preview ? " -> 4:3, Xbox box shape" : "");
+    if (preview) {
+        *sys_aspect = 4.0f / 3.0f;
+        port_preview_fx_shape(cam, true);
+    }
     g_d3d.in_fx = true;
     ((void(__cdecl *)(int))0x1AF8E0)(arg);
     g_d3d.in_fx = false;
+    if (preview) {
+        *sys_aspect = saved;
+        port_preview_fx_shape(cam, false);
+    }
     d3d_taa_mark_3d();
 }
 
