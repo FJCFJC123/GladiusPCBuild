@@ -101,6 +101,8 @@ The broader packet search only tests the encoding of possible immediate stores. 
 
 ## Remaining verification
 
+[UI, fonts and overlays](UI_RENDERING.md) traces command replay, clipping, sprite regions, font assets, inline text, console and loading paths. See the [UI function index](UI_FUNCTIONS.md).
+
 [Particle systems and visual effects](EFFECTS.md) compares compiled definitions with text sources and follows emitters, attachment, clocks, cameras, inline geometry and material state. See the [effects function index](EFFECT_FUNCTIONS.md).
 
 [Joint shadows and reflections](SHADOWS.md) traces model attributes, joint pairs, inline geometry, pixel program generation, texture projection and off-screen target switches.
