@@ -4,6 +4,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
+#include <intrin.h>
 
 UINT g_game_res_w = 640, g_game_res_h = 480;
 bool g_s2d_back_aspect;                                 // 2D back layer renders with sys_aspect 4/3 (d3d_render.cpp)
@@ -345,6 +346,110 @@ static void install_talkbox_fix()
         redirect_call(site, 0xBF060, (void *)talkbox_place, "talk box placement");
 }
 
+#if !PORT_RELEASE
+// [diagnostic] emitter fires: FX's name lookup (0x867F0, cdecl name) is the first call of every FX::Fire* variant;
+// its spawn (0x86D80, thiscall pos, matrix) follows. Log name, variant (lookup's return address) and position.
+static const char *g_fx_name;
+static DWORD g_fx_site;
+static int g_fx_logs;
+typedef int(__cdecl *FxLookupFn)(const char *name);
+static int __cdecl fx_lookup_log(const char *name)
+{
+    g_fx_name = name;
+    g_fx_site = (DWORD)_ReturnAddress() - 5;
+    static char last_name[64];
+    static DWORD last_site;
+    const char *nm = name ? name : "";
+    if ((strncmp(nm, last_name, 63) || g_fx_site != last_site) && g_fx_logs < 400) {   // every lookup, repeats folded
+        g_fx_logs++;
+        strncpy(last_name, nm, 63), last_site = g_fx_site;
+        port_log("fx lookup: '%s' at %06X\n", name ? name : "", g_fx_site);
+    }
+    return ((FxLookupFn)0x867F0)(name);
+}
+typedef int(__fastcall *FxSpawnFn)(void *h, void *edx, const float *pos, const void *m);
+static int __fastcall fx_spawn_log(void *h, void *edx, const float *pos, const void *m)
+{
+    if (g_fx_logs < 400) {
+        g_fx_logs++;
+        const char *v = g_fx_site == 0x86F30 ? "Fire2d" : g_fx_site == 0x871A0 ? "FireOnActor" :
+                        g_fx_site == 0x8734E ? "FireAtPos" : g_fx_site == 0x874AE ? "FireAtMatrix" : "?";
+        port_log("fx fire: '%s' %s (lookup %06X) pos %.2f %.2f %.2f matrix %p\n", g_fx_name ? g_fx_name : "",
+                 v, g_fx_site, pos ? pos[0] : 0, pos ? pos[1] : 0, pos ? pos[2] : 0, m);
+    }
+    return ((FxSpawnFn)0x86D80)(h, edx, pos, m);
+}
+typedef int(__fastcall *FxSpawnMatFn)(void *h, void *edx, const float *m);
+static const float *g_fx_mat;
+static DWORD g_fx_seq_start;
+static int g_fx_seq_n;
+void port_screenshot(const char *path);                  // d3d_core.cpp
+void d3d_trace_at(DWORD frame, DWORD count);                         // d3d_core.cpp
+static int g_fx_mat_frames;
+static int __fastcall fx_spawn_mat_log(void *h, void *edx, const float *m)   // FX::FireOnMatrix's spawn (0x86DE0)
+{
+    if (g_fx_logs < 400 && m) {
+        g_fx_logs++;
+        port_log("fx fire: '%s' FireOnMatrix rows %.2f %.2f %.2f %.2f | %.2f %.2f %.2f %.2f | %.2f %.2f %.2f %.2f | "
+                 "%.2f %.2f %.2f %.2f\n", g_fx_name ? g_fx_name : "", m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7],
+                 m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15]);
+    }
+    g_fx_mat = m, g_fx_mat_frames = 90;
+    if (g_fx_name && !strncmp(g_fx_name, "equip ", 6) && g_fx_seq_n < 4) {   // frame-by-frame record (0: off) of the burst
+        g_fx_seq_n++;
+        g_fx_seq_start = g_d3d.frame;
+        port_log("fx fire: recording frames %u.. (equip burst %d)\n", g_d3d.frame + 1, g_fx_seq_n);
+    }
+    return ((FxSpawnMatFn)0x86DE0)(h, edx, m);
+}
+// [diagnostic] the last FireOnMatrix matrix, its translation logged for 90 frames after the fire (called per frame)
+void port_fx_mat_watch()
+{
+    static DWORD seq_last;                              // burst record: trace + screenshot frames 1..10 after the fire
+    DWORD k = g_d3d.frame - g_fx_seq_start;
+    if (g_fx_seq_start && k >= 2 && k <= 4 && g_d3d.frame != seq_last && false) {   // off: the trace stalls the burst
+        seq_last = g_d3d.frame;
+        char path[MAX_PATH];
+        GetModuleFileNameA(nullptr, path, MAX_PATH);
+        _snprintf(strrchr(path, 0x5C) + 1, 64, "capture/fxseq_%d_%02u.bmp", g_fx_seq_n, k);
+        port_screenshot(path);
+        port_log("fx seq: equip %d frame +%u = frame %u\n", g_fx_seq_n, k, g_d3d.frame);
+    }
+    if (g_fx_mat_frames <= 0 || !g_fx_mat)
+        return;
+    g_fx_mat_frames--;
+    if (g_fx_mat_frames >= 70)                          // the frame times right after the fire (clamped at 0.2 s)
+        port_log("fx matrix: frame %d after the fire, RealDelta %.4f\n", 89 - g_fx_mat_frames,
+                 *(volatile float *)0x49C214);
+    const float *m = g_fx_mat;
+    static float last[16];
+    __try {                                             // the matrix may belong to a freed model
+        if (!memcmp(last, m, sizeof last))
+            return;
+    } __except (1) {
+        port_log("fx matrix %p unreadable\n", m);
+        g_fx_mat_frames = 0;
+        return;
+    }
+    {
+        memcpy(last, m, sizeof last);
+        port_log("fx matrix %p (%d frames left): %.2f %.2f %.2f %.2f | %.2f %.2f %.2f %.2f | %.2f %.2f %.2f %.2f | "
+                 "%.2f %.2f %.2f %.2f\n", m, g_fx_mat_frames, m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8],
+                 m[9], m[10], m[11], m[12], m[13], m[14], m[15]);
+    }
+}
+static void install_fx_fire_log()
+{
+    redirect_call(0x87706, 0x86DE0, (void *)fx_spawn_mat_log, "fx fire log (matrix spawn)");   // FX::FireOnMatrix
+    static const DWORD lookups[] = {0x882EF, 0x881DD, 0x87A20, 0x871A0, 0x86EAE, 0x86F30, 0x8798E, 0x87FBD,
+                                    0x8734E, 0x86EDE, 0x874AE, 0x8760E};
+    for (DWORD s : lookups)
+        redirect_call(s, 0x867F0, (void *)fx_lookup_log, "fx fire log (lookup)");
+    for (DWORD s : {0x872A2u, 0x870D2u, 0x87448u})
+        redirect_call(s, 0x86D80, (void *)fx_spawn_log, "fx fire log (spawn)");
+}
+#endif
+
 // Apply [video] Resolution / UiMode / UiAspect and install the 2D, particle and movie hooks.
 void port_game_resolution(const char *ini)
 {
@@ -356,6 +461,9 @@ void port_game_resolution(const char *ini)
     install_credits_fix();
     install_talkbox_fix();
     install_ui_offset_fix();
+#if !PORT_RELEASE
+    install_fx_fire_log();
+#endif
     char val[32];
     GetPrivateProfileStringA("video", "Resolution", "640x480", val, sizeof val, ini);
     UINT w, h;
@@ -402,7 +510,7 @@ void port_game_resolution(const char *ini)
     // shimmer) draws through s2dCamera as well; it rendered with the wide sys_aspect.
     fx = fx && redirect_call(0x85198, 0x1AC960, (void *)s2d_activate, "2D menu particles, back layer (activate)");
     g_s2d_back_aspect = fx;                             // its fx_Render call is d3d_render.cpp's (fx_render_back)
-    if (fx &&*(const DWORD *)FIRE2D_HW_OPERAND == 0x4C96D0)
+    if (fx && *(const DWORD *)FIRE2D_HW_OPERAND == 0x4C96D0)
         *(const float **)FIRE2D_HW_OPERAND = &k_fire2d_hw;
     else if (fx)
         port_log("video: FX::Fire2d H/W operand at %06X unexpected - 2D emitters not remapped\n", FIRE2D_HW_OPERAND);

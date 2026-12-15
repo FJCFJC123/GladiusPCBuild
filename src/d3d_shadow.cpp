@@ -1122,11 +1122,12 @@ void d3d_shadow_apply()
                 dir_xform(Rinv, g_sun, g_sun_world);
                 dir_xform(Rinv, g_up, g_up_world);
                 g_have_world_sun = true;
-                static float last[3];                   // [diagnostic] world sun changes (> ~3 degrees)
+                static float last[3], last_lum;         // [diagnostic] world sun changes (> ~3 degrees or lum 0.03)
                 static int logs;
                 float d = last[0] * g_sun_world[0] + last[1] * g_sun_world[1] + last[2] * g_sun_world[2];
-                if (d < 0.9986f && logs < 300) {
+                if ((d < 0.9986f || fabsf(g_sun_lum - last_lum) > 0.03f) && logs < 2000) {
                     logs++;
+                    last_lum = g_sun_lum;
                     port_log("sun: frame %u world %.3f %.3f %.3f (lum %.2f, lit wvp00 %.3f), was %.3f %.3f %.3f\n",
                              g_d3d.frame, g_sun_world[0], g_sun_world[1], g_sun_world[2], g_sun_lum, g_sun_wvp[0],
                              last[0], last[1], last[2]);

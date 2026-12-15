@@ -178,6 +178,8 @@ void d3d_stub_call(DWORD addr, const char *name, const char *fmt, ...);
 void d3d_count(const char *name);
 void d3d_frame_stats();
 bool d3d_tracing();                         // [debug] TraceFrame=N
+void d3d_dump_scene(const char *path);          // [debug] scene target now -> BMP (dev builds)
+void d3d_dump_srv(struct ID3D11ShaderResourceView *srv, const char *path);   // [debug] bound texture -> DDS
 void d3d_trace(const char *fmt, ...);
 void d3d_trace_init();
 

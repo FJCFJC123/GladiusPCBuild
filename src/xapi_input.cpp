@@ -406,6 +406,63 @@ int port_player1_ud_pressed()
     return r;
 }
 
+// [debug] StartLog=1 (dev builds): each START or B / BACK press logs what the game saw and, 10 presents later, what it
+// did - for the cutscene START reports (skip / one line / pause / nothing). Called once a present from d3d_present.
+// Xbox: sInputSys 0x3AD658 (+0x20 pressed per pad, +0x18 enabled mask; START 0x2000, B|BACK 0x1080 = cancel, which
+// skips cutscenes); GameControl 0x38E448 (+0x18 state id); GameControl_Handle opens the pause menu (0x41845C) on pad 0
+// START in states 7-0xA, 0x13, 0x14 while no screen fade runs (alpha 0x483214 / rate 0x483224) - GameCube the same.
+void port_start_trace()
+{
+#if !PORT_RELEASE
+    static int on = -1;
+    if (on < 0) {
+        char ini[MAX_PATH];
+        GetModuleFileNameA(nullptr, ini, MAX_PATH);
+        strcpy(strrchr(ini, 0x5C) + 1, port_ini_name());
+        on = GetPrivateProfileIntA("debug", "StartLog", 0, ini);
+    }
+    if (!on)
+        return;
+    struct Snap { int state; float fade, rate; DWORD pause, menu[4]; BYTE block; };
+    auto snap = [] {
+        Snap s;
+        s.state = *(volatile int *)(0x38E448 + 0x18);
+        s.fade = *(volatile float *)0x483214, s.rate = *(volatile float *)0x483224;
+        s.pause = *(volatile DWORD *)0x41845C;
+        for (int i = 0; i < 4; i++)
+            s.menu[i] = *(volatile DWORD *)(0x418460 + i * 4);
+        s.block = *(volatile BYTE *)0x49C2E8;
+        return s;
+    };
+    static int pending;
+    static Snap before;
+    if (pending && !--pending) {                        // 10 presents after the press: what changed
+        Snap s = snap();
+        port_log("start: -> state %d, fade %.2f / %.2f, pause menu %s%s\n", s.state, s.fade, s.rate,
+                 s.pause ? "open" : "none", s.pause && !before.pause ? " (opened by this press)" : "");
+    }
+    const DWORD *pressed = (const DWORD *)(0x3AD658 + 0x20);
+    DWORD enabled = *(const DWORD *)(0x3AD658 + 0x18);
+    static DWORD shown[4];                              // the pressed masks at the last present (one log per press)
+    for (int pad = 0; pad < 4; pad++) {
+        DWORD fresh = pressed[pad] & ~shown[pad] & (0x2000 | 0x1080);
+        shown[pad] = pressed[pad];
+        if (!fresh)
+            continue;
+        before = snap();
+        // source: our controller / keyboard / injected state for that port, else the game (script / keyboard map)
+        bool ours = fresh & 0x2000 ? (g_ports[pad].last.wButtons & XB_START) != 0
+                                   : (g_ports[pad].last.wButtons & XB_BACK) || g_ports[pad].last.bAnalogButtons[XB_B];
+        port_log("start: %.2f s pad %d %s (%s) - state %d, fade %.2f / %.2f, pause menu %s, menus %X %X %X %X, "
+                 "block %u, button %s\n", port_test_ms() / 1000.0, pad, fresh & 0x2000 ? "START" : "B/BACK",
+                 ours ? "pad" : "not from the pad", before.state, before.fade, before.rate,
+                 before.pause ? "open" : "none", before.menu[0], before.menu[1], before.menu[2], before.menu[3],
+                 before.block, enabled & fresh ? "enabled" : "masked by the script");
+        pending = 10;
+    }
+#endif
+}
+
 extern "C" {
 
 DWORD __stdcall xapi_XInputGetState(HANDLE h, XInputState *st)

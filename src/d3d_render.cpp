@@ -957,10 +957,16 @@ static void expand_primitive(DWORD type, UINT count, std::vector<UINT> &idx, D3D
 // 0x851EF is the 2D menu pass). Its draws are the soft-particle candidates.
 void d3d_ssao_apply();                                  // d3d_ssao.cpp
 bool d3d_trace_frame();
+#if !PORT_RELEASE
+void port_fx_mat_watch();                               // game_resolution.cpp [diagnostic]
+#endif
 static void __cdecl fx_render_3d(int arg)
 {
+#if !PORT_RELEASE
+    port_fx_mat_watch();                                // twice a frame (both fx passes)
+#endif
     if (d3d_trace_frame())
-        port_log("order: ---- fx_render_3d (arg %d)\n", arg);
+        port_log("order: ---- fx_render (arg %d, sys_aspect %.3f)\n", arg, *(float *)0x4C96CC);
     {
         ProfScope pz(PZ_SHAPPLY);
         d3d_shadow_apply();                             // opaque scene done: sun shadows, ambient occlusion -
@@ -982,6 +988,8 @@ extern bool g_s2d_back_aspect;                          // game_resolution.cpp
 static void __cdecl fx_render_back(int arg)
 {
     float *sys_aspect = (float *)0x4C96CC, saved = *sys_aspect;
+    if (d3d_trace_frame())
+        port_log("order: ---- 2D back layer (sys_aspect %.3f)\n", saved);
     if (g_s2d_back_aspect)
         *sys_aspect = 4.0f / 3.0f;
     fx_render_3d(arg);
@@ -1019,7 +1027,7 @@ bool d3d_trace_frame()
         strcpy(strrchr(ini, 0x5C) + 1, port_ini_name());
         at = GetPrivateProfileIntA("debug", "TraceOrder", -1, ini);
     }
-    return at >= 0 && g_d3d.frame == (DWORD)at;
+    return (at >= 0 && g_d3d.frame == (DWORD)at) || d3d_tracing();   // also every traced frame (TraceFrame / fx trace)
 }
 
 void d3d_begin_draw(bool pretransformed, bool soft)

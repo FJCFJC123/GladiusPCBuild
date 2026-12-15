@@ -131,6 +131,11 @@ static void toggle_borderless(HWND h)
     }
 }
 
+#if !PORT_RELEASE
+static volatile LONG g_capture_req;                     // F12 shadow capture requested (capture_step)
+extern bool g_light_log;                                // d3d_program.cpp
+#endif
+
 static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 {
     bool port_devtools_wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp);   // devtools_host.cpp: console keys
@@ -234,6 +239,34 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 #endif
         if (wp >= VK_F1 && wp <= VK_F24 && !(lp & 0x40000000))
             port_log("video: key F%u\n", (unsigned)(wp - VK_F1 + 1));
+#if !PORT_RELEASE
+        if (wp == VK_OEM_MINUS && !(lp & 0x40000000)) {   // - : bloom + god rays off / on (A/B)
+            static float bloom, rays;
+            static bool off;
+            off = !off;
+            if (off)
+                bloom = g_d3d.bloom, rays = g_d3d.god_rays, g_d3d.bloom = g_d3d.god_rays = 0;
+            else
+                g_d3d.bloom = bloom, g_d3d.god_rays = rays;
+            port_log("debug: bloom + god rays %s (key -)\n", off ? "OFF" : "on");
+        }
+        if (wp == '1' && !(lp & 0x40000000)) {         // fog off / on (d3d_program.cpp)
+            extern bool g_fog_test_off;
+            g_fog_test_off = !g_fog_test_off;
+            port_log("debug: fog %s (key 1)\n", g_fog_test_off ? "OFF" : "on");
+        }
+        if (wp == '2' && !(lp & 0x40000000)) {         // [debug] TintTest on / off (d3d_program.cpp)
+            extern bool g_tint_test;
+            g_tint_test = !g_tint_test;
+            port_log("debug: tint test %s (key 2)\n", g_tint_test ? "on" : "off");
+        }
+        if (wp == VK_OEM_PLUS && !(lp & 0x40000000))   // = : character shadows snapped to the visible ground on / off
+            d3d_shadow_snap_toggle();
+        if ((wp == VK_F12 || wp == '3') && !(lp & 0x40000000)) {   // 3: keyboards whose F keys are media keys
+            port_log("capture: requested (key %s)\n", wp == '3' ? "3" : "F12");
+            InterlockedExchange(&g_capture_req, 1);     // capture_step: shadows / lighting A/B shots
+        }
+#endif
         if (wp == VK_F11)
             toggle_borderless(h);
         else if (wp == VK_F4) {                         // live A/B of the HD texture pack (re-uploads every texture)
@@ -986,6 +1019,198 @@ void port_screenshot(const char *path)
     strncpy(g_shot_path, path, MAX_PATH - 1);
 }
 
+#if !PORT_RELEASE
+// [debug] the scene colour target as it is right now (mid-frame), every 4th pixel, as a BMP (RGBA8 scene only)
+void d3d_dump_scene(const char *path)
+{
+    D3D11_TEXTURE2D_DESC td;
+    g_d3d.scene_tex->GetDesc(&td);
+    if (td.Format != DXGI_FORMAT_R8G8B8A8_UNORM)
+        return;
+    td.Usage = D3D11_USAGE_STAGING;
+    td.BindFlags = 0;
+    td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    td.MiscFlags = 0;
+    ID3D11Texture2D *st = nullptr;
+    if (FAILED(g_d3d.dev->CreateTexture2D(&td, nullptr, &st)))
+        return;
+    g_d3d.ctx->CopyResource(st, g_d3d.scene_tex);
+    D3D11_MAPPED_SUBRESOURCE m;
+    if (SUCCEEDED(g_d3d.ctx->Map(st, 0, D3D11_MAP_READ, 0, &m))) {
+        UINT w = td.Width / 4, h = td.Height / 4;
+        if (FILE *f = fopen(path, "wb")) {
+            BITMAPFILEHEADER fh = {};
+            BITMAPINFOHEADER ih = {};
+            ih.biSize = sizeof ih;
+            ih.biWidth = w;
+            ih.biHeight = -(LONG)h;
+            ih.biPlanes = 1;
+            ih.biBitCount = 32;
+            fh.bfType = 0x4D42;
+            fh.bfOffBits = sizeof fh + sizeof ih;
+            fh.bfSize = fh.bfOffBits + w * h * 4;
+            fwrite(&fh, sizeof fh, 1, f);
+            fwrite(&ih, sizeof ih, 1, f);
+            for (UINT y = 0; y < h; y++) {
+                const BYTE *row = (const BYTE *)m.pData + y * 4 * m.RowPitch;
+                for (UINT x = 0; x < w; x++) {
+                    BYTE px[4] = {row[x * 16 + 2], row[x * 16 + 1], row[x * 16], 255};
+                    fwrite(px, 4, 1, f);
+                }
+            }
+            fclose(f);
+        }
+        g_d3d.ctx->Unmap(st, 0);
+    }
+    st->Release();
+}
+
+// [debug] a bound texture's level 0 exactly as the GPU has it, as a DDS (BC1/2/3 raw, B8G8R8A8 / R8G8B8A8 as 32-bit)
+void d3d_dump_srv(ID3D11ShaderResourceView *srv, const char *path)
+{
+    if (!srv)
+        return;
+    ID3D11Resource *res = nullptr;
+    srv->GetResource(&res);
+    ID3D11Texture2D *tex = nullptr;
+    if (!res || FAILED(res->QueryInterface(__uuidof(ID3D11Texture2D), (void **)&tex))) {
+        if (res) res->Release();
+        return;
+    }
+    res->Release();
+    D3D11_TEXTURE2D_DESC td;
+    tex->GetDesc(&td);
+    DXGI_FORMAT f = td.Format;
+    DWORD fourcc = f == DXGI_FORMAT_BC1_UNORM ? 0x31545844 : f == DXGI_FORMAT_BC2_UNORM ? 0x33545844
+                 : f == DXGI_FORMAT_BC3_UNORM ? 0x35545844 : 0;
+    bool rgba = f == DXGI_FORMAT_R8G8B8A8_UNORM, bgra = f == DXGI_FORMAT_B8G8R8A8_UNORM;
+    port_log("    t0 on GPU: %ux%u format %u mips %u -> %s\n", td.Width, td.Height, (unsigned)f, td.MipLevels, path);
+    if (!fourcc && !rgba && !bgra) {
+        tex->Release();
+        return;
+    }
+    D3D11_TEXTURE2D_DESC sd = td;
+    sd.MipLevels = 1;
+    sd.ArraySize = 1;
+    sd.Usage = D3D11_USAGE_STAGING;
+    sd.BindFlags = 0;
+    sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    sd.MiscFlags = 0;
+    ID3D11Texture2D *st = nullptr;
+    if (SUCCEEDED(g_d3d.dev->CreateTexture2D(&sd, nullptr, &st))) {
+        g_d3d.ctx->CopySubresourceRegion(st, 0, 0, 0, 0, tex, 0, nullptr);
+        D3D11_MAPPED_SUBRESOURCE m;
+        if (SUCCEEDED(g_d3d.ctx->Map(st, 0, D3D11_MAP_READ, 0, &m))) {
+            if (FILE *fp = fopen(path, "wb")) {
+                UINT rows = fourcc ? (td.Height + 3) / 4 : td.Height;
+                UINT rowbytes = fourcc ? (td.Width + 3) / 4 * (fourcc == 0x31545844 ? 8 : 16) : td.Width * 4;
+                DWORD hdr[32] = {};
+                hdr[0] = 0x20534444;
+                hdr[1] = 124;
+                hdr[2] = 0x1 | 0x2 | 0x4 | 0x1000;
+                hdr[3] = td.Height;
+                hdr[4] = td.Width;
+                hdr[19] = 32;
+                if (fourcc) {
+                    hdr[20] = 0x4, hdr[21] = fourcc;
+                } else {
+                    hdr[20] = 0x41, hdr[22] = 32;                 // RGB | ALPHAPIXELS, 32 bit, masks:
+                    hdr[23] = rgba ? 0xFF : 0xFF0000, hdr[24] = 0xFF00, hdr[25] = rgba ? 0xFF0000 : 0xFF;
+                    hdr[26] = 0xFF000000;
+                }
+                hdr[27] = 0x1000;
+                fwrite(hdr, 4, 32, fp);
+                for (UINT y = 0; y < rows; y++)
+                    fwrite((const BYTE *)m.pData + y * m.RowPitch, 1, rowbytes, fp);
+                fclose(fp);
+            }
+            g_d3d.ctx->Unmap(st, 0);
+        }
+        st->Release();
+    }
+    tex->Release();
+}
+#endif
+
+static void screenshot_if_requested();
+
+#if !PORT_RELEASE
+// F12 or 3 (dev builds): A/B capture - this frame with shadows on, the same view with shadows off, with the other
+// lighting mode, and per-pixel without specular / rim / armour Fresnel (pause the game first for exact matches), as
+// build\capture\cap_<test ms>_on / _off / _pixellit or _vertexlit / _pixel_noextras .bmp, plus the frame's sun and
+// casters in port.log. Shots are taken at the next present, so each step waits for the previous one; 12 frames settle TAA.
+
+static void capture_step()
+{
+    static int step = -1, wait;
+    static bool was, was_pixel;
+    static float spec, rim;
+    static DWORD id;
+    if (step < 0) {
+        if (!InterlockedExchange(&g_capture_req, 0))
+            return;
+        was = g_d3d.shadows, was_pixel = g_d3d.pixel_lighting;
+        g_d3d.shadows = true;
+        id = port_test_ms();
+        step = 0, wait = was ? 0 : 12;
+    }
+    if (wait > 0 && wait--)
+        return;
+    char path[MAX_PATH];
+    GetModuleFileNameA(nullptr, path, MAX_PATH);
+    strcpy(strrchr(path, 0x5C) + 1, "capture");
+    CreateDirectoryA(path, nullptr);
+    char *name = path + strlen(path);
+    switch (step) {
+    case 0:
+        void d3d_shadow_diag_next();                    // d3d_shadow.cpp
+        d3d_shadow_diag_next();
+        g_light_log = true;                             // d3d_program.cpp: lit draws' lighting inputs, this frame
+        sprintf(name, "\\cap_%u_on.bmp", id);
+        port_screenshot(path);
+        step = 1;
+        break;
+    case 1:                                             // the "on" shot was taken at this present
+        g_light_log = false;
+        g_d3d.shadows = false;
+        step = 2, wait = 12;
+        break;
+    case 2:
+        sprintf(name, "\\cap_%u_off.bmp", id);
+        port_screenshot(path);
+        step = 3;
+        break;
+    case 3:                                             // shadows back, the other lighting mode
+        g_d3d.shadows = true;
+        g_d3d.pixel_lighting = !was_pixel;
+        step = 4, wait = 12;
+        break;
+    case 4:
+        sprintf(name, was_pixel ? "\\cap_%u_vertexlit.bmp" : "\\cap_%u_pixellit.bmp", id);
+        port_screenshot(path);
+        step = 5;
+        break;
+    case 5:                                             // per-pixel without the extras (specular, rim, armour Fresnel)
+        g_d3d.pixel_lighting = true;
+        spec = g_d3d.specular, rim = g_d3d.rim;
+        g_d3d.specular = g_d3d.rim = 0;
+        step = 6, wait = 12;
+        break;
+    case 6:
+        sprintf(name, "\\cap_%u_pixel_noextras.bmp", id);
+        port_screenshot(path);
+        step = 7;
+        break;
+    default:
+        g_d3d.specular = spec, g_d3d.rim = rim;
+        g_d3d.shadows = was, g_d3d.pixel_lighting = was_pixel;
+        port_log("capture: build\\capture\\cap_%u_on / _off / _%s / _pixel_noextras.bmp (lighting per %s)\n", id,
+                 was_pixel ? "vertexlit" : "pixellit", was_pixel ? "pixel" : "vertex");
+        step = -1;
+    }
+}
+#endif
+
 static void screenshot_if_requested()
 {
     static DWORD frames[32], burst[32], burst_first[32];
@@ -1134,8 +1359,13 @@ void d3d_present()
         overlay_draw();
     }
     screenshot_if_requested();
+#if !PORT_RELEASE
+    capture_step();
+#endif
     void port_dog_frame();                              // dog_fixes.cpp: 60 Hz script tick, new frame
     port_dog_frame();
+    void port_start_trace();                            // xapi_input.cpp: [debug] StartLog
+    port_start_trace();
 #if !PORT_RELEASE
     {   // [debug] SoftParticlesFlip=1: soft particles on for frames with an odd number (A/B pairs in a screenshot burst)
         static int flip = -1;
@@ -1257,6 +1487,13 @@ static void decode(DWORD *p, DWORD *end)
                 _snprintf(data + strlen(data), sizeof data - strlen(data) - 1, " %08X", p[i]);
             d3d_trace("push method %04X x%u%s:%s%s", method, count, (h & 0x40000000) ? " (non-inc)" : "", data,
                       count > 8 ? " ..." : "");
+#if !PORT_RELEASE
+            if (method == 0x1818 && count % 6 == 0 && count <= 600)   // [diagnostic] inline xyz uv colour vertices
+                for (DWORD i = 0; i < count; i += 6) {
+                    const float *f = (const float *)(p + i);
+                    d3d_trace("    vtx %.3f %.3f %.3f | uv %.3f %.3f | %08X", f[0], f[1], f[2], f[3], f[4], p[i + 5]);
+                }
+#endif
         }
         p += count;
     }
@@ -1297,7 +1534,9 @@ static std::map<std::string, DWORD> g_calls;
 // [debug] TraceFrame=N: log every D3D call (and decoded push methods) made while frame N is built
 static DWORD g_trace_frame = 0xFFFFFFFF;
 
-bool d3d_tracing() { return g_d3d.frame == g_trace_frame; }
+static DWORD g_trace_last;                      // last traced frame of a range (d3d_trace_at)
+bool d3d_tracing() { return g_d3d.frame == g_trace_frame || (g_d3d.frame > g_trace_frame && g_d3d.frame <= g_trace_last); }
+void d3d_trace_at(DWORD frame, DWORD count) { g_trace_frame = frame, g_trace_last = frame + count - 1; }   // [diagnostic] game_resolution.cpp
 
 void d3d_trace(const char *fmt, ...)
 {

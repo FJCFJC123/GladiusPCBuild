@@ -131,6 +131,9 @@ static std::map<LayoutKey, ID3D11InputLayout *> g_layout_cache;
 static std::map<DWORD, ID3D11PixelShader *> g_ps_cache;
 static std::map<unsigned long long, ID3D11PixelShader *> g_ps_lit_cache;   // (ps id << 32 | vs id): per-pixel lighting
 static std::map<DWORD, VsLighting> g_vs_lighting;     // vs id -> its recognised lighting (ok = false: none)
+bool g_light_log;                                       // dev: log lit draws' material + lights (d3d_core.cpp capture)
+bool g_tint_test = true;                                // dev: [debug] TintTest applied (key 2 toggles, d3d_core.cpp)
+bool g_fog_test_off;                                    // dev: key 1 turns the game's fog off (d3d_core.cpp)
 static ID3D11Buffer *g_cb_vs, *g_cb_ps;
 
 static const VsLighting &vs_lighting(DWORD id)
@@ -1039,6 +1042,30 @@ static void draw_program(const BYTE *const streams[16], const UINT strides[16], 
     TexInfo *ti = g_stage[0].data ? (TexInfo *)&tex_info(g_stage[0].data, g_stage[0].format) : nullptr;
     int mat = g_d3d.materials > 0 && ti ? ti->material : 0;
     DWORD pf0 = g_cur_vaf ? vaf_slots(g_cur_vaf)[0].format : 0;
+#if !PORT_RELEASE
+    // [diagnostic] equip burst sprites, every frame, no trace (no stall): extent in clip space, first colour, sprites
+    if (g_d3d.in_fx && ti && (!strcmp(ti->name, "blob1") || !strcmp(ti->name, "a_forcpwr6") ||
+                              !strcmp(ti->name, "a_blurredstar")) && (pf0 & 0xFF) == 0x32 && vertex_count) {
+        static int logs;
+        if (logs < 6000) {
+            logs++;
+            const VafSlot *sl = vaf_slots(g_cur_vaf);
+            float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+            DWORD col = 0;
+            for (UINT v = 0; v < vertex_count; v++) {
+                const float *P = (const float *)(streams[sl[0].stream & 15] + strides[sl[0].stream & 15] * v + sl[0].offset);
+                x0 = min(x0, P[0]), x1 = max(x1, P[0]), y0 = min(y0, P[1]), y1 = max(y1, P[1]);
+            }
+            for (int s = 1; s < 16; s++)
+                if ((sl[s].format & 0xFF) == 0x40) {
+                    col = *(const DWORD *)(streams[sl[s].stream & 15] + sl[s].offset);
+                    break;
+                }
+            port_log("burst: frame %u %-13s sprites %u x %.2f..%.2f y %.2f..%.2f colour %08X RealDelta %.4f\n",
+                     g_d3d.frame, ti->name, vertex_count / 4, x0, x1, y0, y1, col, *(volatile float *)0x49C214);
+        }
+    }
+#endif
     if (mat >= 4 && ((pf0 & 15) != 2 || ((pf0 >> 4) & 15) < 3))
         mat = 0;                                        // sway needs a float position in v0
     static float frame_sec;                             // one time value per frame (constant dedupe)
@@ -1072,6 +1099,33 @@ static void draw_program(const BYTE *const streams[16], const UINT strides[16], 
     if (g_d3d.anti_alias == 2 && g_d3d.gmv_rtv && mv_supported())
         mv_first = mv_match(streams, strides, vertex_count, indices, static_ib, vsc);
     vsc[210 * 4 + 0] = mv_first >= 0 ? 1.0f : 0.0f;
+#if !PORT_RELEASE
+    {   // [debug] TintTest=<texture name part>:r,g,b - material ambient + diffuse of matching lit draws (key 2 toggles)
+        static char part[128];
+        static float rgb[3];
+        static int on = -1;
+        if (on < 0) {
+            char ini[MAX_PATH], val[192];
+            GetModuleFileNameA(nullptr, ini, MAX_PATH);
+            strcpy(strrchr(ini, 0x5C) + 1, port_ini_name());
+            GetPrivateProfileStringA("debug", "TintTest", "", val, sizeof val, ini);
+            char *colon = strchr(val, ':');
+            on = colon && sscanf(colon + 1, "%f,%f,%f", &rgb[0], &rgb[1], &rgb[2]) == 3;
+            if (on) {
+                *colon = 0;
+                strncpy(part, val, sizeof part - 1);
+                port_log("debug: tint test '%s' -> %.2f %.2f %.2f (key 2 toggles)\n", part, rgb[0], rgb[1], rgb[2]);
+            }
+        }
+        const VsLighting &vl = vs_lighting(g_cur_vs);
+        if (on && g_tint_test && ti && vl.ok && strstr(ti->name, part)) {
+            for (int r : {vl.amb, vl.diff})
+                memcpy(&vsc[(r + 96) * 4], rgb, sizeof rgb);
+            vsc_valid = false;                          // upload this draw's block
+            vsc_gen = g_vsc_gen - 1;                    // the next draw copies the game's constants again
+        }
+    }
+#endif
     if (vsc_fresh || !vsc_valid || memcmp(&vsc[(92 + 96) * 4], &vsc_bound[(92 + 96) * 4], 16) ||
         memcmp(&vsc[208 * 4], &vsc_bound[208 * 4], 3 * 16))
         cb_put(g_cb_vs, vsc_bound, &vsc_valid, vsc, sizeof vsc);
@@ -1086,7 +1140,25 @@ static void draw_program(const BYTE *const streams[16], const UINT strides[16], 
     psc[9 * 4 + 1] = (d3d_nv(0x340) & 0xFF) / 255.0f;
     psc[9 * 4 + 2] = (float)(d3d_nv(0x33C) & 7);
     const DWORD *rs = (const DWORD *)0x2C53D0;          // D3D_g_RenderState: deferred fog states 0x5C..0x60
+#if !PORT_RELEASE
+    if (rs[0x5C]) {   // [diagnostic] the NV2A fog setup the Xbox D3D wrote: mode (0x2601 linear, 0x804 linear abs, 0x800/1
+        static DWORD last[6];                          // exp/exp2, 0x802/3 abs), gen mode, enable, params (bias, scale, -)
+        DWORD now[6] = {d3d_nv(0x29C), d3d_nv(0x2A0), d3d_nv(0x2A4), d3d_nv(0x9C0), d3d_nv(0x9C4), d3d_nv(0x9C8)};
+        static int logs;
+        if (memcmp(now, last, sizeof now) && logs < 40) {
+            logs++;
+            memcpy(last, now, sizeof now);
+            float p[3];
+            memcpy(p, &now[3], sizeof p);
+            port_log("fog nv: mode %04X gen %X enable %u params %.5f %.5f %.5f | rs table mode %u start %.1f end %.1f\n",
+                     now[0], now[1], now[2], p[0], p[1], p[2], rs[0x5D], *(const float *)&rs[0x5E],
+                     *(const float *)&rs[0x5F]);
+        }
+    }
+    if (rs[0x5C] && !g_fog_test_off) {                  // key 1 (dev): fog off, for A/B
+#else
     if (rs[0x5C]) {                                     // FOGENABLE: mode (0 vertex, 1 exp, 2 exp2, 3 linear) + 1
+#endif
         psc[14 * 4 + 0] = (float)(rs[0x5D] + 1);
         memcpy(&psc[14 * 4 + 1], &rs[0x5E], 4);         // FOGSTART
         memcpy(&psc[14 * 4 + 2], &rs[0x5F], 4);         // FOGEND
@@ -1167,7 +1239,9 @@ static void draw_program(const BYTE *const streams[16], const UINT strides[16], 
                   ts[3], ts[4], ts[5], ts[6], ts[7], ts[8], ts[9], ts[10], ts[11], ts[12], ts[13], ts[14], ts[15],
                   ts[16], ts[17], ts[18], ts[19], ts[20], ts[21]);
     }
-    if (d3d_tracing() && g_cur_vs == 0) {              // [debug] transform inputs (disabled)
+    if (d3d_tracing() && d3d_nv(0x304))                 // [debug] blended draws: texture name
+        d3d_trace("    t0 name '%s'", tex_key(g_stage[0].data, g_stage[0].format).c_str());
+    if (d3d_tracing() && d3d_nv(0x304) && d3d_nv(0x348) == 1) {   // [debug] transform inputs of additive draws
         auto row = [](int r) {
             d3d_trace("    c%-3d %g %g %g %g", r, g_vsc[r][0], g_vsc[r][1], g_vsc[r][2], g_vsc[r][3]);
         };
