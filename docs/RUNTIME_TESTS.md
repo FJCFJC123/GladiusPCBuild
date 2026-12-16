@@ -242,6 +242,21 @@ Expand UI12 with the [Sofdec and YUY2 audit](MOVIES.md). M is the game object, P
 | MV11 | Compare natural completion and early skip at 001D66E0, 001D67AD and 001D6120. Track busy waits, sound slots, work and both textures through 001D6AF1, 001D6E12 and the next presentation or restart. | Confirm whether a null stage-zero draw follows status 3 and whether it affects a visible frame. Detect duplicate releases or surviving worker references. |
 | MV12 | Use existing failure traces or passive observations of 001D62EC, null creation, report calls, status 4, prolonged preroll and 001D5D10. Track flag changes, both 001D5FA0 guards and exit or retry. | Establish whether mask 8 ever coexists with mask 1, whether the message queues and which path recovers or keeps waiting. Mark unseen branches open. |
 
+## Cross-section coverage tests
+
+Use the [coverage review](RENDERER_COVERAGE.md) to associate each capture with its original entry, incoming site and PC replacement. Preserve the original call context even when many sites share one replacement.
+
+| ID | Trigger and extra fields | Decision from the trace |
+| --- | --- | --- |
+| CV01 | For render state writes, separate the 420 complex dispatcher sites from the 408 other D3D transfers. Record caller, index, value, dirty bits, cache outcome, emitted words, stub and effective draw state. | Which routes actually change a draw, including deferred and repeated writes? |
+| CV02 | At gamma, transform, material, light, light enable and persist calls record values, engine shadow copies, later writes and presented output. Include shader and constant hashes. | Does another path supply the same effective state when a PC stub returns? |
+| CV03 | Compare DrawVerticesUP and indexed paths with inline Begin/End sequences. Include 000D0901 and 0010C120 if reached. Record primitive, stride, index range, packet sequence, payload hash and effective PC draw. | Which paths bypass the draw entry points, and do they preserve vertex order and attributes? |
+| CV04 | On save and load, check 00272C60 on the original and record the PC patch state. Follow source mip, formats, locks, pitch, swizzle decisions, output hash and writer result. | Does the original save path run and what is lost on PC? Keep an absent original call unresolved. |
+| CV05 | At assembly and splice record source hash, flags, compiler, optimizer calls, output size and hash and bound program. Separate normal destruction from observed exception cleanup using action and descriptor addresses. | Which compiler routes feed draws and which cleanup sites occur only during unwinding? Observe failures passively. |
+| CV06 | Record indirect site, loaded target, selector, object generation and reference count before and after. Include 002AE656, 002AE6EC, 002AEA9E, 002B3192, VBlank and device callbacks with thread and frame. | Check actual callback roles, selector ranges and lifetimes against the static tables. |
+| CV07 | Record actual incoming site and transfer kind at reviewed entries with extra candidates or only table references. Capture tail jumps, object tables and observed callers of 000700B0, 001A5990 and 001EE3C0. | Which candidate edges execute? Distinguish direct transfers, table calls, aliases and still unseen sites. |
+| CV08 | Across campaigns join original and PC events by scenario, frame, pass, draw order, resource generation and hashes. Retain unmatched packets, dropped ranges and executed addresses in unclassified spans. | Identify the first reproducible mismatch, revisit code or data classifications and keep unexercised paths open. |
+
 ## Shader and submission tests carried forward
 
 | ID | Trigger and extra fields | Decision from the trace |

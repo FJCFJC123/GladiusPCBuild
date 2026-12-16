@@ -8,7 +8,7 @@ The 122 working names and comments below were read back from default.xbe. See th
 | --- | --- | --- |
 | 00087CE0 | FX_LoadCatalog | Read the config token file, open FX dictionaries, register SETFX entries and release the shared pack at the end. |
 | 000848E0 | FX_OpenDefinitionPack | Open fx_files.pak, install fx_strings.bin and fx_lines.bin and resolve keyword IDs with the FX token table. |
-| 001E5D00 | Pack_Open | Load a PAK1 archive and publish the active pack and directory for subsequent member lookups. |
+| 001E5D00 | Pack_Open | Read the pack and publish its base and directory. Use count at +04 and 10h-byte entries at +08. Clear entry +0C. The PAK1 signature is observed in assets and is not tested here. |
 | 001E6270 | Pack_GetMemberData | Find a named member and return active base 004CF1DC plus the offset at entry +04. |
 | 001E5F50 | Pack_FindMember | Compare the requested basename against directory names ignoring case. Increment entry +0C on hit. |
 | 001ACA20 | Tokens_SetDictionaries | Publish line and string dictionary pointers at 004B2A2C and 004B2A30 for token readers. |
@@ -32,7 +32,7 @@ The 122 working names and comments below were read back from default.xbe. See th
 | 00018F60 | FX_LoadEmitterDefinitions | Read successive FX_NAME blocks from a token stream and parse emitter definitions via 001BB6B0. |
 | 001BB6B0 | FX_ParseEmitterDefinition | Parse common fields, append packets and dispatch child asset acquisition by type 0 through 4. |
 | 001B4CE0 | FX_AppendPacketDefinition | Allocate a 24h byte packet and link it through emitter head +8C and tail +90. |
-| 001B2A80 | FX_InitPacketDefinition | Initialize packet linkage, timing, name and child fields before parsing. |
+| 001B2A80 | FX_InitPacketDefinition | Initialize packet type, timing, name and child fields. The caller at 001B4D1E links the new packet through +04 and +00 after this returns. |
 | 001BB410 | FX_AcquireSpriteAsset | Acquire a cached sprite asset or initialize one for packet type 0. |
 | 001BAB60 | FX_InitSpriteAsset | Build a sprite asset and load its sprite definition stream. |
 | 001BA010 | FX_LoadSpriteDefinitions | Read sprite definitions from the FX token reader. |
@@ -74,7 +74,7 @@ The 122 working names and comments below were read back from default.xbe. See th
 | 001B99E0 | FX_SpawnOnMatrix | Retain the supplied matrix at +84 and its translation pointer at +44 on emitter instances. |
 | 001B52A0 | FX_UpdateJointAttachment | Compose indexed joint transform with the controller matrix into emitter matrix +58. |
 | 001B4C80 | FX_InitHandle | Link the handle into 004B2D1C and 004B2D20 and publish it at 004B2CAC for instance construction. |
-| 001B8F60 | FX_InitEmitterInstance | Install vtable 00356AF8, inherit the handle at +30 and initialize matrix and packet instances. |
+| 001B8F60 | FX_InitEmitterInstance | Install vtable 00356AF8, inherit the handle at +30, initialize matrix +58 and clear the packet list at +60 and +64. The spawn routines create packet instances. |
 | 001B8950 | FX_InitPacketInstance | Store definition at +64, remaining count byte at +41, negative delay at +1C and accumulator at +58. |
 | 001B96A0 | FX_UpdatePacket | Select delay clock from handle flags. Accumulate rate times time_delta and launch child types 0, 1, 2 and 4 subject to count. |
 | 001B9240 | FX_SpawnSprites | Create sprite instances from a packet with launch dependent position ownership. |

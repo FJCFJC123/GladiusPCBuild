@@ -92,7 +92,7 @@ These 283 rows measure differences in bit interpretation. Visible effects depend
 | 001E4B40 | Renderer_EnsureModelReady | Return success if +A4 low byte already has bit 80. Otherwise poll preparation via 001E47C0. |
 | 001E6990 | Renderer_IsSphereOutsideFrustum | Binary six-plane rejection. Return 1 if any signed distance is below negative radius, otherwise 0. |
 | 001E6CB0 | Renderer_CullRigidInstance | Transform local center via 004E1BF0 and call 001E6990 with model +4C radius. Return zero if geometry is absent. |
-| 001E6E90 | Renderer_SubmitRigidInstance | When model exists and passes sphere rejection, transfer instance mask +1C to model +38, clear controller +34 and route batches. |
+| 001E6E90 | Renderer_SubmitRigidInstance | After sphere rejection, use the model at instance +18. Copy instance +1C to model +38, clear model +34 and route the surviving batches. |
 | 001E81A0 | Renderer_CreateLodSet | Allocate count times four bytes for thresholds at +C. Store count +10 and append to list 004CF4B4 through 004CF4B8. |
 | 001E8250 | Renderer_ReleaseLodSetStorage | Free thresholds and unlink node from LOD set list. Called by configuration loader cleanup. |
 | 001E8330 | Renderer_SearchLodSetList | Walk next pointers and compare each +8 name. Return matching node or null. |

@@ -21,7 +21,7 @@ The 58 working names and corresponding decompiler comments below were read back 
 |---|---|---|
 | 00065FA0 | Renderer_EmitInlinePositionUvColor | Write XYZ, two UV floats and packed color at active layout offsets. Mode 8 uses the four-entry offset table at 004BF0F0. |
 | 0006FF00 | Renderer_RestoreDepthWritesAndBlendPreset | Enable depth writes and select blend preset zero. Used after the actor shadow batch at 0005163E. |
-| 000700B0 | Renderer_EmitInlineXYUv | Write XY and two UV floats using the active inline cursor and layout. Used four times in each gated depth and color quad routine. |
+| 000700B0 | Renderer_EmitInlineXYUv | Write XY and two UV floats at the inline cursor. Five groups of four calls include UI_DrawUvRectNow, image-region replay and the gated quads at 001CD5F0 and 001CD960. |
 | 00178DF0 | Renderer_ApplyInlineTextureWrapper | On a wrapper change, submit record +10, adjust blend and alpha state by record +1C flag 40, then set filters and U/V addressing. |
 | 001BD220 | Renderer_DisableAlphaBlend | Clear blend enable cache 004E2428 and conditionally emit method 0304 with value zero. |
 | 001BD3F0 | Renderer_SetInlineLinearFilters | Set active stage filter words 002C51DC and 002C51E0 to 2 with stride 80. Mark the stage dirty on an update. |
@@ -72,7 +72,7 @@ The 58 working names and corresponding decompiler comments below were read back 
 
 | Entry | Working name | Evidence |
 |---|---|---|
-| 0020EF90 | Renderer_BuildPixelPacketTemplate | Append 63 words including seven method headers at manager +8 plus cursor +C. Return template start in EAX. The pixel record uses this pointer as its cache key. |
+| 0020EF90 | Renderer_BuildPixelPacketTemplate | Build a 63-word packet template and return its start. 0020F10C stores that pointer at record +04. 0020F144 loads it for the cache comparison at 0020F147. |
 | 0020F070 | Renderer_AssemblePixelRecord | Assemble source at 0050B350 and copy the result to manager storage. Write the definition pointer at record +0 and the packet template pointer at +4, stride 0C. |
 | 0020F1B0 | Renderer_BuildPixel4BasePlusSecondary | Index 4 multiplies vertex color by texture zero and adds secondary color at final combine. Output alpha one. |
 | 0020F200 | Renderer_BuildPixel6DotProducts | Index 6 uses three texture stages and two signed dot products against stage two, then adds a tinted secondary term. |

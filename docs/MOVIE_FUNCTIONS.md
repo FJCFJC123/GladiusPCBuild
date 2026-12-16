@@ -74,7 +74,7 @@ This [movie audit](MOVIES.md) adds 78 working names to default.xbe. The existing
 | 00249460 | Sofdec_EnableLinkedStream | Validate the decoder and request setting 31h equal to 1 when the player link flag is set. |
 | 002379B0 | Sofdec_GetDecoderState | Validate the decoder and return its state at +40. Distinct from player status at player +08. |
 | 00236660 | Sofdec_AdvancePlayerStatus | Advance player state 1 to 2 for decoder states 4 or 6. For state 2 run playback and error checks. |
-| 002363B0 | Sofdec_ServicePlayingState | Check termination and picture data, process user stream cleanup and set player +08 to 3 for decoder state 6. |
+| 002363B0 | Sofdec_ServicePlayingState | Check termination, service the additional-info stream via 00215F30, clear user stream state and set player +08 to 3 for decoder state 6. |
 | 00236420 | Sofdec_CheckStreamErrors | Check player streams +44 and +4C and set status 4 on error. Close and clear the failed +44 stream. |
 | 002367B0 | Sofdec_SynchronizePlayerService | Set player +5C and runtime +24 guards, synchronize, then wait through 00236620 if the player is still busy. |
 | 00236620 | Sofdec_WaitForPlayerService | Guard the player and runtime around up to ten vertical blank waits while player +60 remains set. |
@@ -109,7 +109,7 @@ This [movie audit](MOVIES.md) adds 78 working names to default.xbe. The existing
 | 0023E400 | Sofdec_BuildYuv422Conversion | Assemble source planes and output geometry. Use nonzero context pitch and height or fall back to descriptor fields. |
 | 00255700 | Sofdec_PackYuv422Direct | Set one-row and two-row destination increments from output +0C before entering 00255580. |
 | 00255580 | Sofdec_InterleaveYuvRows | Interleave plane bytes with MMX into two output rows at a time and advance by the configured row pair stride. |
-| 00256110 | Sofdec_PackYuv422WithTable | Derive destination row steps, test CPU capabilities and choose the 00255740 or 00255C10 table path. |
+| 00256110 | Sofdec_PackYuv422WithTable | Derive destination row steps. In build 5558 the first predicate at 0025C890 returns one, selecting 00255740. The alternate call to 00255C10 is bypassed. |
 
 ## Additional bookmarks
 

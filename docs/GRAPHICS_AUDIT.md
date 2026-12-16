@@ -2,6 +2,8 @@
 
 The goal is to identify the original rendering contract before changing the port. This is a static baseline. It establishes addresses, branch targets and selected data flows. It does not establish runtime coverage or visual equivalence.
 
+[Renderer coverage](RENDERER_COVERAGE.md) revisits the historical counts below, traces the D3DX and XGRPH paths, and connects all 88 replacements to planned captures. The [secondary label review](RENDERER_REVIEW.md) records the independent audit decisions and the caller checks.
+
 ## Reproduce the checks
 
 Use the unmodified US Xbox executable and Python with Capstone (tested with 5.0.7). From the repository root run
@@ -114,7 +116,7 @@ The broader packet search only tests the encoding of possible immediate stores. 
 [Render queue and transparency](RENDER_QUEUE.md) follows group selection, bucket order, state replay and queued quads. [Equipment and visibility](VISIBILITY.md) traces attachments, culling, LOD and selection masks. [Skeletal pose and palette submission](SKINNING.md) covers bind pose, track sampling, joint transforms and shader constants. [XRND materials](MATERIALS.md) connects submesh assignments to texture slots and shader programs. [Texture upload](TEXTURE_UPLOAD.md) follows PTTP entries, atlas views and compressed mip chains. [Device and resource lifetime](RESOURCE_LIFETIME.md) traces allocation, registration, locks, references and teardown. [Framebuffers and presentation](FRAMEBUFFERS.md) traces display setup, depth views, clears, clipping and swap paths. [Push buffers](PUSH_BUFFERS.md) covers inline packets, ring submission, fences and recorded buffers. [Geometry buffers](GEOMETRY_BUFFERS.md) follows XRND resources through registration, stream selection, indexed draws and release. [Texture state](TEXTURE_STATE.md) covers binding, layout, sampler packets and matrix routing. Track outstanding draw-time questions in the [runtime test register](RUNTIME_TESTS.md).
 
 - Reconcile Ghidra function definitions with the 23 bookmarked starts. Trace reachability for repeated dispatchers and unlabelled library code. Compare indirect targets with the actual initialized tables.
-- For each state, follow deferred bits to their consumers. Check resource lifetime, texture and surface layouts, locks, stream state, shader constants and draw submission. Follow the two D3DX destinations and classify XGRPH helpers, including shader assembly and swizzling.
+- For each state, follow deferred bits to their consumers. Check resource lifetime, texture and surface layouts, locks, stream state, shader constants and draw submission. Test the D3DX save-image and transform routes and separate XGRPH compilation from exception cleanup in captures.
 - Resolve callback registrations and scheduling, device teardown, interrupts, fences, presentation and display changes. Record which branches execute for menus, arenas, characters, effects, movies and transitions.
 - Verify actual packet streams, including non-incrementing and computed commands, against the original execution. Separate original Xbox observations from traces captured after the port replaces an entry. A port trace alone cannot prove Xbox behavior.
 

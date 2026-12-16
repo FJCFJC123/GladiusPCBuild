@@ -34,7 +34,7 @@ These 135 working names and comments were read back from the original default.xb
 | 001C02D0 | UI_QueueWorldLine | Project two positions and queue an XY line only if both projections return zero. |
 | 001C0330 | UI_QueueDebugWorldLine | Gate the projected line helper on 004B3170. |
 | 001C03F0 | UI_QueueDebugProjectedCircle | Gate the projected circle helper on 004B3170. |
-| 001C1610 | UI_QueueWorldVector | Queue a projected line and a solid marker for a projected endpoint. |
+| 001C1610 | UI_QueueWorldVector | Queue a line from the origin to the calculated tip. If projection of the origin succeeds, queue a white square centered on that origin. |
 
 ## Coordinates and immediate draws
 

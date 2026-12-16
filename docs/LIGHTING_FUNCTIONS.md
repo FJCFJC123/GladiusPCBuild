@@ -19,7 +19,7 @@ These working labels and decompiler comments were verified in default.xbe. See [
 | 00196600 | Scene_ParseLights | Parse AMBIENT, up to three PARALLEL angle pairs and RGB triples, and per-light VOLUMETRIC switches. Angles are turns. Zero aggregate color enters fallback. |
 | 00196F80 | Scene_FindLightVolume | Return the first containing volume in +14 array of +18 records, stride 2C. Return null when none match. |
 | 001978B0 | Scene_GetLightingSamplePoint | Use nonzero joint index at [controller +24]+6 and current pose +3C transformed by world +40. Otherwise return world translation and false. Caller 0019D01A adds 0.5 to Z on fallback. |
-| 00199E40 | Scene_UpdateLightVolumeBlend | Query scene +2C at sample point. Compare hit with state +14, adjust color interpolation +C and influence +10 separately, and write packed result +8. Check previous hit lifetime. |
+| 00199E40 | Scene_UpdateLightVolumeBlend | Compare the scene volume hit with state +14 without updating +14 here. Interpolate color at +0C and influence at +10 separately and write packed color at +08. The +14 writer remains open. |
 | 00199F10 | Scene_ApplyVolumeTintToLights | Map four switches at lights +124 to bit 0 at record +38. Pass packed result +8 and influence +10 to 001EDCE0. |
 | 0019A160 | Scene_InitFog | Install table 00355A20 and clear ready flag +24. Constructed at 0019FA27. |
 | 0019A2B0 | Scene_ParseFog | Read token 13 as two integers scaled by 0037FAFC into +1C and +20. Pack BACKCOL into +18 and COLOR into +14. Set +24 on completion. |
@@ -49,7 +49,7 @@ These working labels and decompiler comments were verified in default.xbe. See [
 | 001ED610 | Renderer_InitLightStorage | Allocate a 24-hex byte node at 004E1134. Initialize mask 1 and white vector in the separate indexed light at 004E19C0. |
 | 001ED7C0 | Renderer_BuildSceneLightList | Refresh camera view, process at most eight enabled records, emit masks 01 and 12 into 110-hex stride array 004E1140. Publish count and cursor. Type 2 producer unresolved. |
 | 001EDCE0 | Renderer_SetTintedLightList | Publish packed tint 00380D08 and factor 004E113C then rebuild the light list. |
-| 001EE100 | Renderer_PackWorldViewForEnvironmentAndFog | Write three vectors from world times view. Halve X and Y columns with 0.5 bias in W, retain full Z column. Used by selector E and fog. |
+| 001EE100 | Renderer_PackWorldViewForEnvironmentAndFog | Repack the supplied matrix. Halve X and Y columns with W = 0.5 and retain full Z. The caller at 001EF43F supplies world times view in place. Shader source uses c76 and c77 for selector E and c78 for fog. |
 | 00225710 | Renderer_SetFogEnabled | Select cached fog on or off from input byte. Called during display setup at 00209D5C. |
 | 00225780 | Renderer_SetFogParameters | Inputs 0 through 3 select table mode 3. Pack fog color and cache start, end and density. Distinct from scene range validation. |
 
@@ -70,7 +70,7 @@ These working labels and decompiler comments were verified in default.xbe. See [
 | 0020C900 | Renderer_EmitDiffuseGeometrySource | Use position and direction fields to select point, spot or directional geometry. Generate clamped normal dot light for diffuse. |
 | 0020C9F0 | Renderer_EmitAmbientDiffuseSource | Generate ambient and diffuse color terms according to mask bits 1 and 2 and material and output flags. |
 | 0020CD10 | Renderer_EmitVertexColorCombine | Generate stream color combine for lighting. Selector 3 multiplies, 4 adds, 5 adds remapped signed color. |
-| 0020CE00 | Renderer_EmitSpecularGeometrySource | For mask bit 4 select geometry and generate specular power. Reuse point or spot calculations when available. |
+| 0020CE00 | Renderer_EmitSpecularGeometrySource | Require specular mask 4 and position or direction. Point geometry is reused when either of the low two bits is set. The spot path always emits geometry before computing specular power. |
 | 0020CF00 | Renderer_EmitSpecularColorSource | Gate on mask bit 4 and generate specular accumulation with optional attenuation. |
 | 0020D600 | Renderer_EmitLightVariantSource | Read packed variant key, limit by constants and optionally program size, then append vertex lighting source group by group. |
 | 0020D8C0 | Renderer_EmitAlternateLightSource | Use table +B0 and low seven mask bits for color selector 6 in either output. |

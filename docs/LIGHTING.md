@@ -60,6 +60,8 @@ Immediate indexed draws at 00211136 and [queue type 2](RENDER_QUEUE.md) at 0021A
 | 10 | Direction | Reserve slot, then multiply XYZ by the upper 3×3 at +40 |
 | 20, 40 | Distance and cone terms | Copy selected parameters. Generated source includes attenuation and range tests |
 
+At 0020CE00, specular work requires mask 04 and at least one of 08 and 10. Only the point path can reuse geometry via the low two bits at 0020CE91. The spot path calls 0020BD60 at 0020CE63 before the power calculation.
+
 The transformed draw prepares inverse world at context +40 at 001EF424 before optional scale adjustment. 0021AC50 fills reserved vectors and writes the next logical constant index into the first vector's W per light. 001EEC90 uses shader +110 as the base and +114 as the capacity. The +11D path uploads at most that many vectors from context +324 when dirty. On a base change 001EED24 sets hardware address BB, logical c91, with the base in W. Check the conditional first-vector rewrite at 001EEEDD. The separate +11E path packs first-light fields 3, 4 and 6 when present into +724.
 
 0020E650 initializes variant zero. 0020AA00 adds four standard keys and alternate key 13. 0020DA50 compares both words. On a miss the [vertex selector](VERTEX_PROGRAMS.md) can splice light fragments. 0020B300 and 0020B3F0 limit complete groups by vector and instruction budgets during source generation.

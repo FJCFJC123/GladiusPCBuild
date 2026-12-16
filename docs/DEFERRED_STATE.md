@@ -49,7 +49,7 @@ Texture state follows a separate path at 002A5D10. Slots 0–11 set the single s
 
 ## Shader packets and identity checks
 
-- At 002AC937 swap setup calls 002A7A80, which emits method 1E9C with value zero and calls 002A6CB0. This program writer emits method 0B00 in chunks of up to 32 words. The constant data path uses method 0B80. Keep program and constant traffic separate.
+- The library name RestoreVertexShaders at 002A7A80 covers two uses. Swap setup at 002AC937 supplies eight words from 002BAA68. Restore at 002ACA92 supplies eight from device +1098. Both emit method 1E9C with value zero and call 002A6CB0. This program writer emits method 0B00 in chunks of up to 32 words. The constant data path uses method 0B80. Keep program and constant traffic separate.
 - 002AE8D0 is now labelled Direct3DCreate8. Its eight-byte body also occurs inside two unrelated functions. The entry boundary, zero argument at 001EE1A5, and neighboring adapter functions at 002AE8E0 and 002AE910 support this identification. It is distinct from device creation at 002AE820.
 - 002B1050 matches CreateSurface2 over 128 fixed bytes. The port calls it D3D_CreateSaveSurface. Two allocations follow the format helper. Keep the existing port alias for compatibility.
 - 002CB1B8 has competing surface and volume wrapper matches. The call at 002CB1C0 goes to 002AE150, the volume entry, while the surface entry is 002AE050. This favors the volume wrapper. Its start is still undefined in the initial Ghidra survey.
