@@ -4,6 +4,8 @@ Static analysis of default.xbe build 5558 and the [Xbox archive surveyed for tex
 
 A material can be shared across submeshes and copied into an instance. A texture command can retain the same XRND object while the active table changes. For an asset upgrade, preserve the original submesh, material and program identities and capture the actual texture and shader state at each draw.
 
+See [material construction and shader inputs](MATERIAL_BRIDGE.md) for the model and texture file lifetimes, vertex key to stream comparison, Protius texture order and the variant-name experiment.
+
 ## Model setup and instance copies
 
 1. 001E44E0 publishes the object's +18 texture table and +14 count to 004CF130 and 004CF12C. It calls 00219C40 at 001E45D9. Header +8 bit 2 marks a relocated XRND. Repeated visits set bit 4, return the existing geometry and write FFFFFFFF to the optional output. The first visit computes the body base from header +4 and calls 00219910.

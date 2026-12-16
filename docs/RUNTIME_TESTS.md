@@ -242,6 +242,18 @@ Expand UI12 with the [Sofdec and YUY2 audit](MOVIES.md). M is the game object, P
 | MV11 | Compare natural completion and early skip at 001D66E0, 001D67AD and 001D6120. Track busy waits, sound slots, work and both textures through 001D6AF1, 001D6E12 and the next presentation or restart. | Confirm whether a null stage-zero draw follows status 3 and whether it affects a visible frame. Detect duplicate releases or surviving worker references. |
 | MV12 | Use existing failure traces or passive observations of 001D62EC, null creation, report calls, status 4, prolonged preroll and 001D5D10. Track flag changes, both 001D5FA0 guards and exit or retry. | Establish whether mask 8 ever coexists with mask 1, whether the message queues and which path recovers or keeps waiting. Mark unseen branches open. |
 
+## Material construction and shader inputs
+
+Use the [material comparison](MATERIAL_BRIDGE.md) to select source ordinals. Keep original Xbox XRND, converted Protius SHDR and the Xbox-based PC port separate. Record wrapper identity, effective header, texture name and active unit in addition to raw indices.
+
+| ID | Trigger and extra fields | Decision from the trace |
+| --- | --- | --- |
+| MB01 | Load, share and unload a model through 001E4AA0, 001E47C0 and 001E48E0. Log PAX +8A, PTX +0C, model +A4, callback, queue insertion and actual release. Count hits and caller stacks at 001DC0B0, 001DC140 and both constructors across the run. | Which paths use the old material arrays? Distinguish a shared file, queued release and destruction. Record coverage even for zero hits. |
+| MB02 | At 0020E810 log key, hit or miss, extra input mask and attributes at +04. At the draw capture strides, stream pointers, actual shader variant and UV outputs. Include BA71411A ordinal 2756 and adjacent single-UV draws, plus a character with one, two and three influences. | Check UV offsets and per-stream stepping, including the 28-byte input span in a 36-byte record. Does a cache hit reuse a different declaration? |
+| MB03 | For 99281907 ordinal 0, FF624B79 ordinal 0 and CB412FED ordinal 14 log stage names, coordinate sources, overrides, PC mode, pass count at 0060DB40 and bindings at 00629DC2, 00629E72 and 00629FE3. Compare both passes with the Xbox output. | Separate reuse of UV0 from normal-based coordinates. Does reversing source slots preserve the intended base and generated textures? |
+| MB04 | Load 8208A4AE with its original variant textures. Sample ordinals 1, 2 and 19. Capture XRND names, actual wrapper remap, TXTR and PTX names, SHDR indices and wrappers written by PC 005FA7F0. Include a program without opcode 01 such as 2DDAC93C at decimal offset 1408 and record the previous draw. | Does the variant fallback change a visible texture? Which earlier binding, override or default survives a program without a local bind? |
+| MB05 | Compare Protius records with input flags 01 and 07. Record wrapper validity, +1A, +1C, material and blend overrides, activation cache hits, alpha comparison, culling and final depth read and write state. Capture the corresponding Xbox command states separately. | Check the predicted PC flag translation and any later overrides before assigning equivalent states in a replacement renderer. |
+
 ## Xbox and Protius mesh comparison
 
 Use [the two PAX loaders](PROTIUS_MESH.md) to distinguish the original Xbox game, the earlier Protius PC engine with converted assets, and the current Xbox-based PC port. Use the asset key and source submesh ordinal to join observations. A Protius capture alone cannot prove an Xbox result.
