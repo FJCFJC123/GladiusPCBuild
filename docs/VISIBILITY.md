@@ -4,6 +4,8 @@ Static findings for the original Xbox build 5558. Addresses and structure offset
 
 ## From parent pose to child draw
 
+The [actor appearance audit](APPEARANCE.md) traces the upstream item masks, named parent exclusions and the two model constructors used for attachments.
+
 At 0001CA7F the parent goes through 001A5990. A separate gated call at 0001CAA3 walks the equipment list at +7C with controller +8C. A parent draw alone cannot establish which children drew. There are four more direct list calls in the audit.
 
 With +37 set, 0004F840 polls readiness before resolving names. The per-record state byte +15 reaches 2 on completion. The signed mount index +16 gates both branches of 000541D0. A negative value skips the record. Flag 0x04 preserves the mount matrix. Bits 0x01 and 0x02 suppress drawing after the optional matrix update.

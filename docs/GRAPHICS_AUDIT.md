@@ -2,6 +2,8 @@
 
 The goal is to identify the original rendering contract before changing the port. This is a static baseline. It establishes addresses, branch targets and selected data flows. It does not establish runtime coverage or visual equivalence.
 
+[Actor appearance](APPEARANCE.md) traces outfit selection, cutscene callbacks, preview reuse, equipment exclusions and material inputs. It also compares the content behind shared texture names.
+
 [Material tint and inherited draw state](TINTS.md) traces PTX defaults and overrides, accounts for all 170 assignments without local texture binds and tests eight converter differences.
 
 [Material construction and shader inputs](MATERIAL_BRIDGE.md) compares the two material constructors with retail XRND programs, checks vertex layouts and traces converted texture choices through Protius passes.

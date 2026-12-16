@@ -36,7 +36,7 @@ The custom path can parse TINTING, TINT, COLOR and ENABLED records or take six R
 At 001C4BCF the entry bit is tested against record +40. An enabled match calls 001B2790 to write R, G and B scaled by 1/255 to command offsets +04/+08/+0C and +14/+18/+1C. Both alpha floats remain untouched. 001B2540 sets command +02 to one.
 
 - If context +D00 mask 2 is set, 001EF157 calls D3DDevice_SetMaterial with command +04.
-- Otherwise 001EF161 chooses command +04 for an enable byte of one, or 0050AEF8 for the fallback. This path also copies +44 to +30. With 004B2C84 equal to zero, the vector goes to constant indices A4 and A5. On the alternate path the first write targets A5 with modified RGB, followed by another A5 write with the selected vector at 001EF269. Capture the ordered packets and the final constant bank. A single snapshot at the first write could be misleading.
+- Otherwise 001EF161 chooses command +04 for an enable byte of one, or 0050AEF8 for the fallback. This path also copies +44 to +30. With 004B2C84 equal to zero, the vector goes to constant indices A4 and A5. On the alternate path the first write targets A5 with all four components interpolated, followed by another A5 write with the selected vector at 001EF269. Capture the ordered packets and the final constant bank. A single snapshot at the first write could be misleading.
 - Protius 00603DB0 builds a set using PTX +24 for the payload. 00600C40 tests the filtered bit against material +08. Unlike the Xbox RGB writer, 0062A6A0 stores four normalized channels at +30 through +3C. 00601600 sets +16 mask 10h. The activation path at 00629A90 also handles color interpolation, alpha overrides and the component mask. Neither path guarantees identical final color on its own.
 
 ## Pairing texture bundles without a path list
@@ -140,4 +140,4 @@ With both executables the audit checks 71 direct calls, 90 other instructions, t
 | tint_prior.csv | Filter lod to all for distinct assignments. The other rows replay named exclusions. Empty alpha and culling fields mean no known request at that point or no tail write in the corresponding tail column. |
 | tint_converted.csv | Join key and original submesh to the conversion results. Filter texture_status to different to inspect the eight trials. |
 
-[Capture cases TI01–TI06](RUNTIME_TESTS.md) cover texture resolution, copied pointers, tint precedence, final constants, inherited state and the eight conversion differences. The next static questions are which callers select alternate PTX bundles and which writers control 004B2C84 and context +D00.
+[Capture cases TI01–TI06](RUNTIME_TESTS.md) cover texture resolution, copied pointers, tint precedence, final constants, inherited state and the eight conversion differences. The [actor appearance audit](APPEARANCE.md) follows alternate PTX selection and the writers of 004B2C84 and context +D00.
