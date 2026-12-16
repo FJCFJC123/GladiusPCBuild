@@ -17,7 +17,7 @@ The second pass hashes names via 001878D0 and uses the low five bits to select a
 | +4/+6 | Atlas X and Y, see below. |
 | +8/+A | Logical width/height at +18/+1A. Standalone storage dimensions at +9C/+9E round up independently to powers of two. |
 | +C | Stored byte count. The upload loop computes its own length. |
-| +10 | Entry-relative data offset for inline payloads. Zero selects an alias. FFFFFFFF needs separate tracing. |
+| +10 | Entry-relative offset for inline payloads. Zero takes the alias branch on a miss. FFFFFFFF entries have [shared providers](SHARED_TEXTURES.md) and rely on the earlier cache lookup. |
 | +14 | Relocated name passed to 001EC470, which checks length and copies to +20. |
 
 001D9EB0 detects an atlas by checking for more than one entry and a zero second data offset (v3 PFHD +40). It sets bundle +14 bit 80. In this mode a newly constructed record with nonzero offset becomes the owner at 0041E644 via 001797D3. A zero-offset record inherits allocation dimensions and copies the owner's five header words to +74. Its Y becomes owner allocation height − input Y − logical height. Flag 200 at +1C suppresses storage release at 001EC120. The inferred owner in the CSV assumes misses in file order. A cache hit can change the observed sequence.
@@ -45,7 +45,7 @@ Archive SHA-256 `808142dcc2c65cf5e30b57f804a05e6f5c58044b8fc675a00952979eb613a50
 | Entirely zero | 2 | Kept separate from aliases |
 | Total | 9,082 | Counts describe records, including repeated names |
 
-All 5,974 inline payloads fit PTDT and agree with computed chain size rounded to 32 bytes. 790 require dimension rounding. Every FFFFFFFF record has a byte-exact name match among inline records. 2,545 also match format word, mip word, dimensions and stored size. The remaining 28 and the 13 edge cases need targeted captures. No special FFFFFFFF handling was established in the v3 constructor itself. Do not treat this value as a file address or assume the matched record is resident.
+All 5,974 inline payloads fit PTDT and agree with computed chain size rounded to 32 bytes. 790 require dimension rounding. Every FFFFFFFF record has a byte-exact name match in CommonTextures.ptx. 2,545 also match format word, mip word, dimensions and stored size. The remaining 28 and the 13 edge cases need targeted captures. [Shared textures](SHARED_TEXTURES.md) covers the startup request at 001BDE09 and the version gate at 00179647. Preserve the dependency and verify residency at runtime. Never read an inline payload at FFFFFFFF.
 
 tools/ptx.py writes inline DXT1/5 chains. For upgraded assets, preserve logical dimensions separately from allocation dimensions, retain atlas coordinates and check repeated names before replacing a single entry. src/d3d_render.cpp upload maps 0C/0E/0F to BC1/2/3 and stops after both dimensions reach four or less. Applying that loop to the inline headers predicts 4,384 shorter chains and 8,768 omitted levels. This is a static comparison. Actual sampling and visible effects require [TU01–TU06](RUNTIME_TESTS.md).
 

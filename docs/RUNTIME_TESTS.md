@@ -242,6 +242,20 @@ Expand UI12 with the [Sofdec and YUY2 audit](MOVIES.md). M is the game object, P
 | MV11 | Compare natural completion and early skip at 001D66E0, 001D67AD and 001D6120. Track busy waits, sound slots, work and both textures through 001D6AF1, 001D6E12 and the next presentation or restart. | Confirm whether a null stage-zero draw follows status 3 and whether it affects a visible frame. Detect duplicate releases or surviving worker references. |
 | MV12 | Use existing failure traces or passive observations of 001D62EC, null creation, report calls, status 4, prolonged preroll and 001D5D10. Track flag changes, both 001D5FA0 guards and exit or retry. | Establish whether mask 8 ever coexists with mask 1, whether the message queues and which path recovers or keeps waiting. Mark unseen branches open. |
 
+## Shared texture loading and release
+
+See [shared textures](SHARED_TEXTURES.md). Record a generation for each file, wrapper, record and allocation so reuse of a pool address cannot join unrelated lifetimes. Collect naturally occurring requests. Keep the original load order.
+
+| ID | Trigger and extra fields | Decision from the trace |
+| --- | --- | --- |
+| CT01 | Start before 001BDE09. Track the resolved common path, BEC key 8A7F1F21, file +0C/+14, output arguments and every PFHD slot through 00179763. Include slots 0, 17 and 18 and any earlier cache owners. | Does startup install the 17 shared records before first use? Do the two zero rows add references to F798E2EF? |
+| CT02 | Load Valens No Amulet if present. Join 8208A4AE and B5BD42BA to slots 3 and 5, hashes 1B9E1C29 and D80C0044, wrapper +10, record +74, XRND object +04/+0C, stage, header and first draw. Include 001797A8 on any FFFFFFFF miss. | Do the eye and straps reach the shared storage? Distinguish a cache hit, a binding override, a skipped draw and any unexpected constructor entry. |
+| CT03 | Compare an Orin A2AA8445 eye, a 39D8C22B eye and D2B40AD5 teeth with ordinary matches. Include the 16-wide skygold case 368801EC. Log PFHD dimensions and levels, record dimensions, header, UVs, sampling state and actual mip data source. | Which metadata governs sampling for the 28 mismatches? Does any consumer adjust the binding for a smaller declaration? |
+| CT04 | Reuse a PTX with and without output tables. Record file hit at 001DCFB9, 00179494 branch, +14 mask 400h, model +08/+18, wrapper creation/copy/release and texture +08. Include immediate and deferred polling. | Is a new table built on model reuse? Which requests skip the walk, and does a retained wrapper keep the record live? |
+| CT05 | Pair OA06 with 0017A620, 0017A580 and 001ECBA0. Trace hash 588C037C in both load orders, including overlapping previews, last reference, removal, next insertion, queued destruction and first bound digest. | Can a different payload win before the old allocation is freed? Identify the earliest change in record identity and the first draw using it. |
+| CT06 | Observe standalone 001DD0C0 releases and model 001E48E0 separately. Capture file path, +24, +2C tag, each walked name and hit, PFHD names, pre/post counts and any common file release through transitions and shutdown. | Are individual releases balanced, including repeated no-output requests and empty names? How long does the preload remain resident? |
+| CT07 | At 001CD566 and other drains log queue entry/time, flags, async completion, atlas +30/+34, record +94/+98, +1C mask 200h, +8C, header +78, GPU wait and storage return. Include unload while pending if observed. | What defers cleanup and who frees the backing storage when atlas aliases outlive an owner? Distinguish storage return from unlink and pool reuse. |
+
 ## Outfit selection, equipment and material inputs
 
 See [actor appearance](APPEARANCE.md) and join these cases to TI01–TI06. Record both the requested name and the eventual draw. Record a cache hit separately at the preview, file and texture levels.

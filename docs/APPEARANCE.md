@@ -132,7 +132,7 @@ The binary check verifies the Xbox hash, 105 direct calls, 129 other instruction
 | appearance_aliases.csv | The six unpaired channelerExp names, keys and shared archive range |
 | appearance_masks.csv | Selection words and raw submesh membership counts before LOD, animation or equipment filters |
 
-[Runtime cases OA01–OA09](RUNTIME_TESTS.md) are pending. Highest priority is the lifetime of 588C037C across base, numbered and cinematic loads. The next static pass should trace removal from 0041E658, FFFFFFFF references and conditions that replace a wrapper after a file-cache hit.
+[Runtime cases OA01–OA09](RUNTIME_TESTS.md) are pending. Pair OA06 with CT05 to trace 588C037C across base, numbered and cinematic loads. [Shared textures](SHARED_TEXTURES.md) covers removal from 0041E658, FFFFFFFF references and fresh wrapper tables after a file-cache hit.
 
 ## Ghidra function index
 

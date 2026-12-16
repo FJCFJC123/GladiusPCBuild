@@ -4,6 +4,8 @@ The goal is to identify the original rendering contract before changing the port
 
 [Actor appearance](APPEARANCE.md) traces outfit selection, cutscene callbacks, preview reuse, equipment exclusions and material inputs. It also compares the content behind shared texture names.
 
+[Shared textures](SHARED_TEXTURES.md) traces the common preload, all 2,573 FFFFFFFF references, model bindings, file and texture cache ownership, and deferred release.
+
 [Material tint and inherited draw state](TINTS.md) traces PTX defaults and overrides, accounts for all 170 assignments without local texture binds and tests eight converter differences.
 
 [Material construction and shader inputs](MATERIAL_BRIDGE.md) compares the two material constructors with retail XRND programs, checks vertex layouts and traces converted texture choices through Protius passes.
