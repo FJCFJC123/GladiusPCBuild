@@ -2,6 +2,8 @@
 
 The goal is to identify the original rendering contract before changing the port. This is a static baseline. It establishes addresses, branch targets and selected data flows. It does not establish runtime coverage or visual equivalence.
 
+[Material tint and inherited draw state](TINTS.md) traces PTX defaults and overrides, accounts for all 170 assignments without local texture binds and tests eight converter differences.
+
 [Material construction and shader inputs](MATERIAL_BRIDGE.md) compares the two material constructors with retail XRND programs, checks vertex layouts and traces converted texture choices through Protius passes.
 
 [Xbox and Protius mesh comparison](PROTIUS_MESH.md) follows the two version 14 loaders, tests the XRND prefix against LOD exclusions and compares output from the three local converters.

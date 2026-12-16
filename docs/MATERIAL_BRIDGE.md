@@ -60,6 +60,8 @@ These pairings describe this archive. Test new keys independently. The 169 progr
 - The 18 keys produce 19 observed key and stride combinations. Key `40000430` uses the first 28 bytes with strides of 28 on 49,685 assignments and 36 on 18,438. For the latter, the final two floats were both zero for all 628,063 vertex references counted once per distinct index within each submesh. For `40008430` those floats supply UV1. All 45,141 such pairs were nonzero as pairs, and 44,427 differed from UV0. Use the [stored stride](GEOMETRY_BUFFERS.md) for stepping.
 - `BA71411A` ordinal 2756 uses `40008430`, program byte offset 1936 decimal. The arena conversion emits VFLG 15h with only one UV set. Its mesh 52 uses two names, grass5 and imperia_multi. The arena writer regroups draws, so a range-level match still needs verification.
 
+The [follow-up audit](TINTS.md) traces the 170 assignments without local texture commands to earlier material writes and compares the resulting texture predictions for all 46 retained character meshes in that group.
+
 ## From converted slots to the PC draw
 
 On the PC pax_Texture route, 00603682 calls 005FA310. Immediate completion at 005FA39E and deferred completion at 006037CD both reach 005FA7F0. The loop multiplies the TXTR index by 152 at 005FA925, looks up the name via 005F9280 and stores the wrapper at that same array index at 005FABE4. The PTX lookup can fail or return a different matched name. The comparisons below use serialized names and assume valid wrappers when predicting modes.

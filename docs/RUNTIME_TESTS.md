@@ -242,6 +242,19 @@ Expand UI12 with the [Sofdec and YUY2 audit](MOVIES.md). M is the game object, P
 | MV11 | Compare natural completion and early skip at 001D66E0, 001D67AD and 001D6120. Track busy waits, sound slots, work and both textures through 001D6AF1, 001D6E12 and the next presentation or restart. | Confirm whether a null stage-zero draw follows status 3 and whether it affects a visible frame. Detect duplicate releases or surviving worker references. |
 | MV12 | Use existing failure traces or passive observations of 001D62EC, null creation, report calls, status 4, prolonged preroll and 001D5D10. Track flag changes, both 001D5FA0 guards and exit or retry. | Establish whether mask 8 ever coexists with mask 1, whether the message queues and which path recovers or keeps waiting. Mark unseen branches open. |
 
+## Material tint and inherited draw state
+
+Use the [tint and inherited state audit](TINTS.md) with the source submesh ordinal. Track the model pointer separately from the geometry instance at model +2C. A PTX key from the suffix calculation is a candidate until the load path confirms it.
+
+| ID | Trigger and extra fields | Decision from the trace |
+| --- | --- | --- |
+| TI01 | Load 8208A4AE with default and alternate skins. Record PAX and PTX path and key, PTXCallback, PFHD order, TXTR +90, cached record name, flags +0A, XRND +04/+0C, model +18 remap and actual header. Include 06FEE041 slots 18 through 21 and a NO_TEXTURE case. | Which bundle and wrapper win when names, order or variants disagree? Check the first and repeated loads separately. |
+| TI02 | At 001E464E, 00219118, 002191D3 and 001E4430 log source and destination program and command pointers for two instances of one asset, including a repeated program. Apply a tint to one model. | Check sharing within each copy and whether distinct game objects also share the same prepared model. |
+| TI03 | At 001E40D0, 00118930, 001C4B30 and 001B2790 record DTNT and custom names, enabled bytes, type-8 bit, record +40/+48, original and resulting RGBA. Include disabled and black custom entries, removal of a prior override, and type 9 in 2DDAC93C. | Determine precedence and persistence. Check whether the original case of the name matters to the second lookup. |
+| TI04 | For the tinted and untinted paths log command +02 and both RGBA vectors, context +D00, 004B2C84, 0050AEF8, indices A4/A5, shader and constant words at draw. In Protius record +16, +30 through +3C and color and alpha overrides at 00629A90. | Which values reach the draw after any later constant writes? Compare alpha handling on both engines. |
+| TI05 | Trace A6A7C07C ordinals 2–4, D4FD8C99 ordinals 15–17 and 94F02A25 ordinals 2–3. Record exclusion, interpreter entry and return, trailing commands at 001EF749, slots 60 and 147, actual device state, material constant and stage bindings before each draw. | Test inherited state across skin influence changes. Does ordinal 17 reuse the program after ordinal 16 has requested clockwise culling? |
+| TI06 | For the eight differences in tint_converted.csv, start with 272BDB17 ordinal 8 and BF814D45 ordinal 14. Compare prior visible Xbox writer, local and inherited bindings, original converted SHDR choices, actual PC PTX lookup and final draw. | Separate a missing local binding from a deliberate new one. Check whether the in-memory slot trial predicts the intended appearance. |
+
 ## Material construction and shader inputs
 
 Use the [material comparison](MATERIAL_BRIDGE.md) to select source ordinals. Keep original Xbox XRND, converted Protius SHDR and the Xbox-based PC port separate. Record wrapper identity, effective header, texture name and active unit in addition to raw indices.
