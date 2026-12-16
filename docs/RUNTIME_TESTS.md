@@ -242,6 +242,17 @@ Expand UI12 with the [Sofdec and YUY2 audit](MOVIES.md). M is the game object, P
 | MV11 | Compare natural completion and early skip at 001D66E0, 001D67AD and 001D6120. Track busy waits, sound slots, work and both textures through 001D6AF1, 001D6E12 and the next presentation or restart. | Confirm whether a null stage-zero draw follows status 3 and whether it affects a visible frame. Detect duplicate releases or surviving worker references. |
 | MV12 | Use existing failure traces or passive observations of 001D62EC, null creation, report calls, status 4, prolonged preroll and 001D5D10. Track flag changes, both 001D5FA0 guards and exit or retry. | Establish whether mask 8 ever coexists with mask 1, whether the message queues and which path recovers or keeps waiting. Mark unseen branches open. |
 
+## Xbox and Protius mesh comparison
+
+Use [the two PAX loaders](PROTIUS_MESH.md) to distinguish the original Xbox game, the earlier Protius PC engine with converted assets, and the current Xbox-based PC port. Use the asset key and source submesh ordinal to join observations. A Protius capture alone cannot prove an Xbox result.
+
+| ID | Trigger and extra fields | Decision from the trace |
+| --- | --- | --- |
+| PA01 | Load A30FFE34. On Xbox record chunk version, handler, PAX +4C before and after 001BC580, model +28 and +2C, program and draw range. In Protius record VFLG, stride, rebased ELEM, material, buffers and 0060DC0D arguments. | Check the 160 triangles, winding, vertex attributes and material on each path. Compare lighting and normals separately. |
+| PA02 | Use 4D783347 across distance changes. Capture XRND prefix, STYP bits, named LODs, masks generated at 001DAA50, active level, combined exclusion at 001FC314 and the 001EF5BA decision. | Do the prefix values enter any runtime computation directly? Check both distance directions and keep per-instance exclusions separate. |
+| PA03 | Observe 187E6E40 through object state changes, 0575B008 with equipment changes and 1CCC4CC2 with face or equipment changes. Log named selection events, generated masks, surviving source ordinal and actual geometry on both engines. | Which omitted or reassigned sets affect a visible draw? Separate intentionally fixed detail from missing state variants. |
+| PA04 | Follow BA71411A and AC8CD09E across the two vertex arrays. Record source groups, submesh ranges, material and render order, second UV, clipping, bounds and effective stream at each draw. | Check local indices, transparency and culling on merged meshes. Preserve each original submesh until equivalence is established. |
+
 ## Cross-section coverage tests
 
 Use the [coverage review](RENDERER_COVERAGE.md) to associate each capture with its original entry, incoming site and PC replacement. Preserve the original call context even when many sites share one replacement.

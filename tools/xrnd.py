@@ -46,7 +46,11 @@ def write_chunks(chunks):
 
 # ------------------------------------------------------------------------------------------------ doeg
 def parse_xrnd(payload, version=1):
-    """-> (reloc list, header dwords[31], {slot: block bytes})"""
+    """Return prefix words, header dwords[31] and {slot: block bytes}.
+
+    The legacy name "reloc" is retained for writer compatibility. All surveyed
+    version-1 prefixes match the named LOD exclusion masks (docs/PROTIUS_MESH.md).
+    """
     p = 0
     reloc = []
     if version == 1:

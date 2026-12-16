@@ -36,6 +36,8 @@ Animation events 3 and 4 set and clear named exclusions at +58 in 001A1F80. The 
 
 ## Archive checks
 
+The [Protius comparison](PROTIUS_MESH.md) independently rebuilt the exclusion lists and matched every XRND version 1 prefix in the archive. The handler at 001BC580 advances past those words. The value match alone does not show a runtime read of the table.
+
 ```powershell
 python -B tools/audit_visibility.py ../Protius/default.xbe --bec ../Protius/gladius.bec
 ```

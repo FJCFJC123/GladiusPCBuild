@@ -2,6 +2,8 @@
 
 The goal is to identify the original rendering contract before changing the port. This is a static baseline. It establishes addresses, branch targets and selected data flows. It does not establish runtime coverage or visual equivalence.
 
+[Xbox and Protius mesh comparison](PROTIUS_MESH.md) follows the two version 14 loaders, tests the XRND prefix against LOD exclusions and compares output from the three local converters.
+
 [Renderer coverage](RENDERER_COVERAGE.md) revisits the historical counts below, traces the D3DX and XGRPH paths, and connects all 88 replacements to planned captures. The [secondary label review](RENDERER_REVIEW.md) records the independent audit decisions and the caller checks.
 
 ## Reproduce the checks

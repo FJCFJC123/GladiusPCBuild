@@ -102,7 +102,7 @@ Reports under `build/graphics-audit/coverage` stay local. See the [secondary rev
 | sdk_entries.csv and sdk_edges.csv | Inspect starting evidence, candidate names, attributed instructions and typed non-fallthrough edges. The distance counts instruction edges. Blank reasons mark unseeded matches. |
 | sdk_indirect.csv and extra_switches.csv | Compare original sites and table inputs, targets and selectors for the 12 additional switch expansions. |
 | sdk_spans.csv, overlaps.csv and decode_stops.csv | Check exclusive range ends, missing code and decoder conflicts. |
-| port_matrix.csv and capture_plan.csv | Join all 88 entries to a primary capture ID. The 141 planned tests also cover routes with no direct table entry. |
+| port_matrix.csv and capture_plan.csv | Join all 88 entries to a primary capture ID. The planned tests also cover routes with no direct table entry, including the [Protius comparison](PROTIUS_MESH.md). |
 | methods.csv | Compare candidate method keys across evidence sources without assuming GPU execution. |
 
 ## Working Ghidra index
