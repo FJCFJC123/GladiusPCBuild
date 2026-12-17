@@ -39,6 +39,8 @@ In sys_Update, queued quads at 001CD389 and the main [effects pass](EFFECTS.md) 
 
 ### Command records
 
+The [atlas caller investigation](ATLAS_CALLERS.md#queued-image-ownership) connects image, UV and textured quad command fields to the wrapper pool and to the record reads during replay. AC08 tracks replacement and reuse.
+
 The base table at 00356BD4 has a separate non-drawing second slot. The table below uses one allocation site and one constructor per concrete type. Several text producers share constructors. Sizes are bytes in hex.
 
 | Type | Reserve | Size | Store | Vtable | Replay |

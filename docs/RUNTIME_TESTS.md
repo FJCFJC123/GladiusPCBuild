@@ -242,6 +242,21 @@ Expand UI12 with the [Sofdec and YUY2 audit](MOVIES.md). M is the game object, P
 | MV11 | Compare natural completion and early skip at 001D66E0, 001D67AD and 001D6120. Track busy waits, sound slots, work and both textures through 001D6AF1, 001D6E12 and the next presentation or restart. | Confirm whether a null stage-zero draw follows status 3 and whether it affects a visible frame. Detect duplicate releases or surviving worker references. |
 | MV12 | Use existing failure traces or passive observations of 001D62EC, null creation, report calls, status 4, prolonged preroll and 001D5D10. Track flag changes, both 001D5FA0 guards and exit or retry. | Establish whether mask 8 ever coexists with mask 1, whether the message queues and which path recovers or keeps waiting. Mark unseen branches open. |
 
+## Portrait, HUD and queued image callers
+
+See [atlas callers](ATLAS_CALLERS.md). Join these events to AT01–AT09 using the same wrapper, record and page generations.
+
+| ID | Trigger and extra fields | Decision from the trace |
+| --- | --- | --- |
+| AC01 | Start a new game. Record bundle preload results, active pack, token file source, class name, HEADICON, 003A894C, final path and class +2C at 000614FB. Include Boss, Orin, an override with .tga and the final class. | Check the NONE skips, default and override routing, coalesced names, cache hits and the actual first consumer of each class wrapper. |
+| AC02 | Visit town and wilderness screens. Capture current town +1C, arena +20, formatted paths, results at 0009D12E and 000B1554 and wrapper +10. Include one location lacking a named image and record the fallback lookup. | Distinguish a requested default, an archive hit, a cache hit and an empty or substituted image. In particular resolve shopkeeper_default. |
+| AC03 | Run pedbeachwalker, pedofferingplate and scene53s_x. Log SCB key, code offset, receiver, final string popped, callback, path test at 000C03AF and wrapper +3C through 000C0B04. Include a computed argument and an unmatched name if reached. | Verify script variable assignments, subtitle routing, actual filenames and missing portrait behavior. Separate calls that never dispatched. |
+| AC04 | Open talk boxes across all four regions. Record frame array index +1D8, any class mask override, top, middle, bottom and border pointers, portrait and alpha. Trace both replacement at 000C02BD and teardown at 000C13D0. | Determine when region and class choices diverge and which queued draws outlive a changed portrait. |
+| AC05 | Page through school details, switch entries in both directions and exit. At 0014D320 record entry +08, +0C, +10, old and new panel +18, draw branch, pool movements and teardown at 0014D285. Include an empty entry. | Determine whether a portrait survives a skipped load, when an overwritten wrapper retires and whether another owner releases it. |
+| AC06 | Trace common images, HUD setup, battle exit and reentry. Compare 004184D4 and 004184D8 with the B and X slots, guard 00418814, both meterDef wrappers, cursor flags and 003D387C before release, after release and at next read. | Distinguish pointer aliases from independent wrappers sharing a record. Check whether any uncleared slot is read before replacement. |
+| AC07 | Exercise normal, weak, critical and status swing segments. Record source range, +18 path, list order, generated span, image +1C and record at 000124C7 and draw. Compare with 00065570 and 001685A0. | Establish when the segmented path is used, which images are shared and when each set retires. |
+| AC08 | Queue full images, explicit UV regions and textured quads before switching menus. At enqueue, dispatch, inline bind and emission record command address, wrapper generation, +10 record, +74 header, +78 Data, logical rectangle, UVs, 0041E640 and 0041E648. Log free list reuse, replay gate, tail additions and resets including suppressed replay. | Classify unchanged, released, reused, rebound and discarded commands. Establish whether an old draw can see a new image before choosing a lifetime policy. |
+
 ## Atlas pages, aliases and interface changes
 
 See [atlas ownership](TEXTURE_ATLASES.md). Join AT01–AT09 to TU02 and CT04–CT07. Track a generation for each wrapper, record, page allocation and bundle. Keep cache hits and successful draw submissions as separate events.

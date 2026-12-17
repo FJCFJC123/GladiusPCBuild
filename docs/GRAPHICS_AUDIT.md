@@ -8,6 +8,8 @@ The goal is to identify the original rendering contract before changing the port
 
 [Atlas ownership](TEXTURE_ATLASES.md) maps UI subimages to backing pages and standalone sources, checks UV boundaries and follows interface replacement through School, League and regional changes.
 
+[Atlas callers](ATLAS_CALLERS.md) traces the other 245 atlas entries through class definitions, dialogue scripts, town images, HUD and common UI setup. It follows three queued image types from wrapper storage to replay.
+
 [Material tint and inherited draw state](TINTS.md) traces PTX defaults and overrides, accounts for all 170 assignments without local texture binds and tests eight converter differences.
 
 [Material construction and shader inputs](MATERIAL_BRIDGE.md) compares the two material constructors with retail XRND programs, checks vertex layouts and traces converted texture choices through Protius passes.

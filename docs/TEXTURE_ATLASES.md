@@ -117,9 +117,9 @@ All 44 arena names have a corresponding league file. Eighteen have a tournament 
 
 The draw first uses wrapper 00418868. Below the threshold compared at 0014267C the extra overlay is the lock at 0041886C. Otherwise league office +2A mask 2 selects a normal draw at 001426DB or a faded draw at 0014270A with factor 0.4. Both use 00418870. Trace a skipped request separately from a skipped draw.
 
-### Where the caller survey stops
+### Scope of the first caller survey
 
-Counting the tournament matches, these six interface groups account for **288 of 533 alias rows** as potential inputs. This includes both candidate pages for the blue HUD element. The other 245 rows still have verified page and standalone matches. Their callers require further tracing.
+Counting the tournament matches, these six interface groups account for **288 of 533 alias rows** as potential inputs. This includes both candidate pages for the blue HUD element. The [caller investigation](ATLAS_CALLERS.md) covers the remaining 245 rows separately.
 
 | Remaining group | Rows | Full-path string with a possible immediate push |
 | --- | ---: | ---: |
@@ -127,7 +127,7 @@ Counting the tournament matches, these six interface groups account for **288 of
 | Battle HUD | 66 | 63 |
 | InterfaceModule | 30 | 16 |
 
-A separate search for complete $t paths in .rdata and possible push-immediate encodings in .text produced 103 byte matches for those 82 rows. It does not establish instruction boundaries, caller behavior or reachability. Dynamic construction is another source. For example, 0014D675 pushes the format at 00352150, `$t\classes\large\%s.tga`, before formatting the class image path. Start the next caller pass there.
+The original printable-string scan produced 103 possible pushes for 82 rows. The follow-up located the start of each $t path independently of preceding bytes and checked 112 push instructions for 87 rows. The other 158 rows rely on constructed names. The format at 0014D675 belongs to a paged school panel. The class-definition path runs through 000613B0.
 
 ### The binding that reaches the renderer
 
@@ -155,7 +155,7 @@ Reports stay in `build/graphics-audit/atlases/`.
 | remaining.csv | The 245 aliases outside the selected callers, with literal and candidate push addresses for follow-up. |
 | arenas.csv | All 44 town and arena pairs, league and tournament path keys, archive presence and candidate page. Join to the tournament template at 00418870. |
 
-For independent upgrades preserve the logical rectangle, original page, standalone alternative, alpha format, wrapper flags and selection scope. An edit to a standalone texture can remain invisible while a same-name atlas record is resident. A page-wide edit can also affect unrelated elements. The next static priority is to identify how the remaining class portraits and HUD names reach their wrappers, followed by pending-command ownership across menu changes.
+For independent upgrades preserve the logical rectangle, original page, standalone alternative, alpha format, wrapper flags and selection scope. An edit to a standalone texture can remain invisible while a same-name atlas record is resident. A page-wide edit can also affect unrelated elements. See [queued image ownership](ATLAS_CALLERS.md#queued-image-ownership) for wrapper reuse across menu changes.
 
 ## Ghidra function index
 
