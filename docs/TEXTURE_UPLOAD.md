@@ -6,6 +6,8 @@ Static results for build 5558 default.xbe and the local Xbox gladius.bec. Addres
 
 See [actor appearance](APPEARANCE.md) for a comparison of texture cache keys with inline payload hashes, including 108 names shared by differing data.
 
+[Atlas ownership](TEXTURE_ATLASES.md) compares all 533 aliases with standalone textures and separates the 13 edge cases into ten right-edge overruns and three unsigned Y origins of FFFFh.
+
 00179420 resets 0041E644 and walks chunks. For version 3, PFHD count is at chunk +C and entries begin at +10 with stride 20. The first pass adds the NMPT payload base to entry +14 when bundle +14 bit 400 is clear. Version 2 uses variable lengths and inline names. Only version 3 was found in the standalone PTTP survey.
 
 The second pass hashes names via 001878D0 and uses the low five bits to select a bucket at 0041E658. A matching hash can reuse a record and increment +8. On a miss, the engine takes a 160-byte record from 0041E774, calls 001EC600 at 001797A8 with flags 100, sets bit 80 at record +1C and inserts through 00179220. Keep the lookup result in captures. Duplicate names can bypass construction.

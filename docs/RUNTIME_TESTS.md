@@ -242,6 +242,22 @@ Expand UI12 with the [Sofdec and YUY2 audit](MOVIES.md). M is the game object, P
 | MV11 | Compare natural completion and early skip at 001D66E0, 001D67AD and 001D6120. Track busy waits, sound slots, work and both textures through 001D6AF1, 001D6E12 and the next presentation or restart. | Confirm whether a null stage-zero draw follows status 3 and whether it affects a visible frame. Detect duplicate releases or surviving worker references. |
 | MV12 | Use existing failure traces or passive observations of 001D62EC, null creation, report calls, status 4, prolonged preroll and 001D5D10. Track flag changes, both 001D5FA0 guards and exit or retry. | Establish whether mask 8 ever coexists with mask 1, whether the message queues and which path recovers or keeps waiting. Mark unseen branches open. |
 
+## Atlas pages, aliases and interface changes
+
+See [atlas ownership](TEXTURE_ATLASES.md). Join AT01–AT09 to TU02 and CT04–CT07. Track a generation for each wrapper, record, page allocation and bundle. Keep cache hits and successful draw submissions as separate events.
+
+| ID | Trigger and extra fields | Decision from the trace |
+| --- | --- | --- |
+| AT01 | During startup and first use of each of the 11 bundles, log PFHD index, +10, 0041E644 before and after, file +30/+34, record +94/+98, +1C, five +74 words and cache hit. Include a second page and a repeated request. | Which page supplies each alias and which records actually enter the file list? Can an owner hit precede a new alias miss? |
+| AT02 | Enter and leave Shop twice. Capture 0041890C through 0041891C, four calls from 0015DCFA to 0015DD73, queue mode, record +08, PTX +30, final detach and subsequent drain. | Do wrapper slots select PFHD 2, 3, 1, 5? Which headers share Data and when does the second page leave the list? |
+| AT03 | Open School with the battle HUD atlas already loaded if possible. Track hud2_SP_lg_blue.tga in 1B2C9B41 slot 90, A60AB03C slot 30 and D446143E. Record +94, page, corrected UVs, count changes and the post-exit HUD bind. | Does School reuse the HUD record? Does this affect release of either page or ownership accounting? |
+| AT04 | Switch regional menus, enter School with each campaign lead, then return. Capture +4C/+50 at 00394DD8, 0041864C, 0037E57C, 00418478, background pair, regional slots, the drain at 0012057A and any outstanding UI commands. | Which regional set is active before and after School? Can a queued command retain a released or reused wrapper? |
+| AT05 | In Nordagh League inspect 7FF76CCB slots 60–62. Join 00418878/7C/80 to 0014060D and 00139197. Capture +0E as raw bits, local and transformed UVs, sampler addressing, filtering, header and sampled boundary rows. | Is FFFFh consumed as 65535 on a live draw? Is the expected top edge sampled or is an alternate record used? |
+| AT06 | Compare the ten right-edge exceptions with in-bounds neighbors on the same page. Log source X, width, normalized endpoints, final vertices, clipping, wrap or clamp and the last two sampled columns. | Does the last logical column depend on sampler behavior or a different representation? |
+| AT07 | Follow Steppes scroll bars and gutters between 0266756B and CD3033C7. Include a cold path if observed. Capture name hash, active pack, expanded file path, source format, wrapper +0A, +94 and header Data. | Which of atlas, standalone or Main Menu records wins, and when can a later request select a different source? |
+| AT08 | Observe unload with unrequested aliases, multiple wrappers for one name or a surviving alias. Track final +08, +30 before and after 00179D0B, +94 clears, file +0C, queue flags, last GPU use and storage return. | Can +30 diverge from live wrappers? Is storage reclaimed while still referenced? Record ordering before classifying a defect. |
+| AT09 | During League setup log current town at 00410D90, +1C/+20, path and existence at 0013A3B3, wrapper 00418870 and release. Capture the comparison at 00142680, office +2A mask 2 and subsequent draw, including the 0.4 factor. Include an absent path only if reached naturally. | Which of the 44 arena keys actually enter this menu? Distinguish lock artwork, arena icon, faded draw and an absent wrapper. Check for reuse after a town change. |
+
 ## Shared texture loading and release
 
 See [shared textures](SHARED_TEXTURES.md). Record a generation for each file, wrapper, record and allocation so reuse of a pool address cannot join unrelated lifetimes. Collect naturally occurring requests. Keep the original load order.

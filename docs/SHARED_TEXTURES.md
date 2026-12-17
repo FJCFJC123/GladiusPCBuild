@@ -70,6 +70,8 @@ The 2,551 rows with a model candidate span 1,298 PTX keys and 923 models. A miss
 
 ## Ownership and release
 
+[Atlas ownership](TEXTURE_ATLASES.md) follows zero-offset UI subimages, shared page headers, the file +30 counter and the order of wrapper and bundle teardown.
+
 The PTX file, model wrapper, texture record and graphics allocation have separate lifetimes. Addresses and structure offsets below are hexadecimal.
 
 | Object | Acquire or reuse | Release and retirement |

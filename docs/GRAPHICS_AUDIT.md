@@ -6,6 +6,8 @@ The goal is to identify the original rendering contract before changing the port
 
 [Shared textures](SHARED_TEXTURES.md) traces the common preload, all 2,573 FFFFFFFF references, model bindings, file and texture cache ownership, and deferred release.
 
+[Atlas ownership](TEXTURE_ATLASES.md) maps UI subimages to backing pages and standalone sources, checks UV boundaries and follows interface replacement through School, League and regional changes.
+
 [Material tint and inherited draw state](TINTS.md) traces PTX defaults and overrides, accounts for all 170 assignments without local texture binds and tests eight converter differences.
 
 [Material construction and shader inputs](MATERIAL_BRIDGE.md) compares the two material constructors with retail XRND programs, checks vertex layouts and traces converted texture choices through Protius passes.

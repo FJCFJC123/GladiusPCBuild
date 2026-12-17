@@ -72,6 +72,8 @@ The missing-movie branch requires both masks 1 and 8. The file miss at 001D62EC 
 
 ## Sprites, clip regions and coordinates
 
+See [atlas ownership](TEXTURE_ATLASES.md) for the regional and menu wrapper tables, the League tournament path and the three Nordagh cases that store a Y origin of FFFFh.
+
 0006FAC0 and 0006FC10 queue full and partial images via 001BFE90 and 001BFF30. 000714D0 submits a region directly through 00070D70. Full images carry a preset at +24. 001BE610 picks preset zero for a solid rectangle. 00071760 requests preset one for an additive image. Line and quad replay have different state writes. A replacement must preserve preceding state until the trace identifies which settings can safely be shared.
 
 For a region, the command's wrapper is at +2C and the texture record at wrapper +10. The record gives origin +0C/+0E, logical size +18/+1A and allocation +9C/+9E. Each axis becomes `lo + local * (hi - lo)`, where `lo = origin / allocation` and `hi = (origin + logical) / allocation`. 001BE76F through 001BE7A9 overwrite the four input UVs at +1C through +28. Capture local and remapped values separately. The command and immediate paths both submit mode 6, layout 14h, four XY/UV vertices through 000700B0. See [texture upload](TEXTURE_UPLOAD.md) for the distinction between allocated and logical extents.
