@@ -1,0 +1,9 @@
+address,classification,subsystem,phase,reason
+001ED7C0,Investigate,Lighting,4,"Type-2 light path writes through a NULL pointer and never fills the 004E1134 list (main audit); decide whether the new renderer reproduces or fixes this before classifying."
+001E42D0,Bridge,Asset and resource lifetime,3,"Instance texture slot remap; the new asset database must preserve the remap semantics (TEXTURE_ATLASES.md binding section)."
+0020E810,Bridge,Material keys,4,"Vertex-program cache lookup: the key decode (position/color/texcoord selectors) is the material description; the cached NV2A program it builds is retired."
+0020B0C0,Bridge,Material keys,4,"XRND texture slot match by normalized name with variant stripping; the new material system reuses the matching rule (plan: Renderer_BindTexture)."
+001A5990,Replace,Scene submission,4,"Per-object dispatch from the game into the renderer (two callers 000D0901 / 0010C120 missing from Ghidra): the integration point for the new scene pass."
+000700B0,Replace,Draw and state submission,4,"Inline XY/UV emitter with 20 callers in five undefined routines; replaced together with the inline batch path."
+001C4FC0,Bridge,Tints,3,"DTNT default set constructor; defaults per outfit become data for the new material override channel."
+0021B620,Replace,Device and display,1,"Display mode selection against the 18-record table at the mode table; becomes RHI swapchain configuration."
